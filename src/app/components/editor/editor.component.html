@@ -707,13 +707,13 @@
               </div>
             }
           }
+          <div class="ed__end">{{ 'editor.endFragment' | translate }}</div>
           <div class="dropcap-spelling-overlay" aria-hidden="true">
             @for (mark of spelling.dropCapMarks(); track $index) {
               <span class="dropcap-spelling-mark" [style.left.px]="mark.left"
                 [style.top.px]="mark.top" [style.width.px]="mark.width"></span>
             }
           </div>
-          <div class="ed__end">{{ 'editor.endFragment' | translate }}</div>
         </article>
       </div>
     </div>

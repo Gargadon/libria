@@ -21,5 +21,6 @@ El nombre de cada edición se verifica en el código de la versión etiquetada. 
 | Dostoievski | 2.2.0 | El [manifiesto etiquetado](https://github.com/Gargadon/libria/blob/v2.2.0/package.json) y las notas dicen «Dostoievski Edition». El [título público en GitHub](https://github.com/Gargadon/libria/releases/tag/v2.2.0) dice «Rice Edition». |
 | Borges | 2.3.0–2.3.4 | [Notas de 2.3.0](v2.3.0.md). |
 | Woolf | 2.4.0–2.4.1 | [Publicación de 2.4.1](https://github.com/Gargadon/libria/releases/tag/v2.4.1). |
+| Eco | 2.5.0 | [Notas de 2.5.0](v2.5.0.md). |
 
 Al preparar una versión, actualiza este registro con su nombre de edición y la etiqueta publicada. Si se propone un nombre, consulta el histórico antes de incorporarlo al manifiesto.
