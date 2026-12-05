@@ -240,7 +240,7 @@ body {
   text-indent: 0;
   text-align: ${align};
   ${hyphens}
-  break-inside: avoid;
+  break-inside: auto;
   widows: 2; orphans: 2;
 }
 .kp-first::first-line {
@@ -252,7 +252,7 @@ ${
     ? `
 /* Vivliostyle needs a regular block to split ::first-line from the rest
    of the paragraph. flow-root bypasses its line styling layout. */
-.has-dropcap { display: ${screenPreview ? 'flow-root' : 'block'}; }
+.has-dropcap { display: ${screenPreview ? 'flow-root' : 'block'}; orphans: ${Math.max(2, dropLines)}; }
 .has-dropcap::first-letter {
   font-family: ${titleFontFamily};
   float: left;

@@ -346,6 +346,7 @@
   "electron.menu.view": "Ansicht",
   "electron.menu.viewSearch": "Suchen",
   "electron.menu.help": "Hilfe",
+  "electron.menu.helpManual": "Handbuch",
   "electron.menu.helpAbout": "Über Libria…",
   "electron.dialog.libriaDoc": "Libria-Dokument",
   "electron.context.cut": "Ausschneiden",

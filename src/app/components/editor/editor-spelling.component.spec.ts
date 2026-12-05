@@ -16,6 +16,7 @@ import { EditorComponent } from './editor.component';
     <p contenteditable="true" spellcheck="false" data-libria-spelling>holaa mundo</p>
     <p contenteditable="true" spellcheck="false" data-libria-spelling>otrooo</p>
     <code contenteditable="true" spellcheck="false">codigoerroneo</code>
+    <div class="dropcap-spelling-overlay"></div>
   </section>` })
 class Host {}
 
@@ -74,6 +75,25 @@ describe('editor spelling', () => {
     first.nextElementSibling!.remove();
     component.refresh();
     expect(highlight.size).toBe(0);
+  });
+
+  it('places drop-cap underlines at the laid-out text and restores ordinary highlights when disabled', async () => {
+    const { fixture, component, highlights } = await setup();
+    const element: HTMLElement = fixture.nativeElement.querySelector('p');
+    const overlay: HTMLElement = fixture.nativeElement.querySelector('.dropcap-spelling-overlay');
+    vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 300, 200));
+    const [range] = highlights.get('libria-spelling')!;
+    range.getClientRects = () => [new DOMRect(90, 50, 45, 18)] as unknown as DOMRectList;
+
+    element.classList.add('bk-first', 'has-dropcap');
+    component.refresh();
+    await vi.waitFor(() => expect(component.dropCapMarks()).toEqual([{ left: 70, top: 37, width: 45 }]));
+    expect([...highlights.get('libria-spelling')!].map(item => item.toString())).toEqual(['otrooo']);
+
+    element.classList.remove('has-dropcap');
+    component.refresh();
+    await vi.waitFor(() => expect(component.dropCapMarks()).toEqual([]));
+    expect(highlights.get('libria-spelling')!.has(range)).toBe(true);
   });
 
   it('offers dictionary suggestions on right click and supports ignoring and adding words', async () => {

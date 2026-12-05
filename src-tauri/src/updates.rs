@@ -405,7 +405,7 @@ pub async fn install_update(
     app: tauri::AppHandle,
     state: tauri::State<'_, Updates>,
 ) -> Result<(), String> {
-    let mut prepared = state
+    let prepared = state
         .0
         .try_lock()
         .map_err(|_| "Ya hay una actualización en curso.")?;
@@ -455,6 +455,7 @@ pub async fn install_update(
         if result <= 32 {
             return Err("No se inició el instalador. Si cancelaste el permiso de Windows, vuelve a intentarlo.".into());
         }
+        let mut prepared = prepared;
         if let Some(update) = prepared.take() {
             let _ = update._directory.keep();
         }

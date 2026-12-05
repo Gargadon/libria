@@ -102,6 +102,11 @@ export class EditorSpellingComponent {
   private highlight?: Highlight;
   private readonly highlighted = new Map<HTMLElement, SpellingRange[]>();
   private readonly dirty = new Set<HTMLElement>();
+  private readonly dropCapRanges = new Map<HTMLElement, SpellingRange[]>();
+  private layoutObserver?: ResizeObserver;
+  private overlay?: HTMLElement;
+  private layoutFrame?: number;
+  readonly dropCapMarks = signal<{ left: number; top: number; width: number }[]>([]);
   private refreshAll = true;
   private checkedEngine: NSpell | null = null;
   private checkedIgnored?: Set<string>;
@@ -157,10 +162,20 @@ export class EditorSpellingComponent {
     afterNextRender(() => {
       const root = this.root;
       const observer = this.observer = new MutationObserver(records => {
-        this.invalidate(records);
+        const changes = records.filter(({ target, type }) => {
+          if (this.overlay?.contains(target) || this.element.nativeElement.contains(target)) return false;
+          return type !== 'attributes' || (target instanceof Element &&
+            target.matches('.ed__doc, .bk-first[data-libria-spelling]'));
+        });
+        if (!changes.length) return;
+        this.invalidate(changes);
         this.schedule();
+        this.scheduleDropCapLayout();
       });
-      observer.observe(root, { childList: true, subtree: true, characterData: true });
+      observer.observe(root, { childList: true, subtree: true, characterData: true,
+        attributes: true, attributeFilter: ['class', 'style'] });
+      if (typeof ResizeObserver !== 'undefined') this.layoutObserver = new ResizeObserver(this.scheduleDropCapLayout);
+      document.fonts?.addEventListener('loadingdone', this.scheduleDropCapLayout);
       root.addEventListener('contextmenu', this.contextMenu);
       root.addEventListener('input', this.onInput);
       document.addEventListener('pointerdown', this.outside);
@@ -170,6 +185,9 @@ export class EditorSpellingComponent {
       this.schedule();
       this.destroy.onDestroy(() => {
         observer.disconnect();
+        this.layoutObserver?.disconnect();
+        if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame);
+        document.fonts?.removeEventListener('loadingdone', this.scheduleDropCapLayout);
         root.removeEventListener('contextmenu', this.contextMenu);
         root.removeEventListener('input', this.onInput);
         document.removeEventListener('pointerdown', this.outside);
@@ -233,6 +251,12 @@ export class EditorSpellingComponent {
 
   private invalidate(records: MutationRecord[]) {
     for (const record of records) {
+      if (record.type === 'attributes') {
+        // The class switches between the browser highlight and our layout-based marks.
+        if (record.attributeName === 'class' && record.target instanceof HTMLElement &&
+            record.target.matches('.bk-first[data-libria-spelling]')) this.dirty.add(record.target);
+        continue;
+      }
       this.invalidateTarget(record.target);
       // Reconcile both removals and reinsertion after off-DOM edits.
       for (const node of [...record.addedNodes, ...record.removedNodes]) {
@@ -284,6 +308,7 @@ export class EditorSpellingComponent {
       this.highlight = new Highlight();
       CSS.highlights.set('libria-spelling', this.highlight);
       this.highlighted.clear();
+      this.dropCapRanges.clear();
       this.dirty.clear();
       if (correct) {
         for (const element of this.root.querySelectorAll<HTMLElement>('[data-libria-spelling]')) {
@@ -292,7 +317,10 @@ export class EditorSpellingComponent {
       }
       this.refreshAll = false;
     }
-    if (!correct) return;
+    if (!correct) {
+      this.dropCapMarks.set([]);
+      return;
+    }
 
     const results = new Map<string, boolean>();
     const check = (word: string) => {
@@ -302,12 +330,52 @@ export class EditorSpellingComponent {
     for (const element of this.dirty) {
       for (const item of this.highlighted.get(element) ?? []) this.highlight.delete(item.range);
       this.highlighted.delete(element);
+      this.dropCapRanges.delete(element);
       if (!this.root.contains(element)) continue;
       const ranges = this.rangesFor(element, check);
-      if (ranges.length) this.highlighted.set(element, ranges);
-      for (const item of ranges) this.highlight.add(item.range);
+      if (!ranges.length) continue;
+      if (element.matches('.bk-first.has-dropcap')) {
+        this.dropCapRanges.set(element, ranges);
+      } else {
+        this.highlighted.set(element, ranges);
+        for (const item of ranges) this.highlight.add(item.range);
+      }
     }
     this.dirty.clear();
+    this.scheduleDropCapLayout();
+  }
+
+  private readonly scheduleDropCapLayout = () => {
+    if (this.layoutFrame !== undefined || (!this.dropCapRanges.size && !this.dropCapMarks().length)) return;
+    this.layoutFrame = requestAnimationFrame(() => {
+      this.layoutFrame = undefined;
+      this.drawDropCapMarks();
+    });
+  };
+
+  private drawDropCapMarks() {
+    const overlay = this.root.querySelector<HTMLElement>('.dropcap-spelling-overlay') ?? undefined;
+    if (this.overlay !== overlay) {
+      this.layoutObserver?.disconnect();
+      if (overlay) this.layoutObserver?.observe(overlay);
+      this.overlay = overlay;
+    }
+    const origin = overlay?.getBoundingClientRect();
+    const marks: ReturnType<typeof this.dropCapMarks> = [];
+    if (origin && overlay?.parentElement) {
+      for (const [element, ranges] of this.dropCapRanges) {
+        if (!overlay.parentElement.contains(element) || !element.classList.contains('has-dropcap')) continue;
+        for (const { range } of ranges) {
+          // CSS highlights can paint in the pre-float position beside a ::first-letter.
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && rect.height > 0) {
+              marks.push({ left: rect.left - origin.left, top: rect.bottom - origin.top - 1, width: rect.width });
+            }
+          }
+        }
+      }
+    }
+    this.dropCapMarks.set(marks);
   }
 
   private editableTarget(target: EventTarget | null): HTMLElement | null {

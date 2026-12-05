@@ -29,6 +29,25 @@ describe('App', () => {
     }).compileComponents();
   });
 
+  it.each(['desktop', 'browser'])('opens the manual from Help in %s', async platform => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const openTab = vi.spyOn(window, 'open').mockReturnValue(null);
+    if (platform === 'desktop') window.desktopAPI = { openExternal, setSpellCheckerLanguage: vi.fn().mockResolvedValue(undefined) } as unknown as DesktopAPI;
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    Array.from(host.querySelectorAll<HTMLButtonElement>('.tb__menu-trigger'))
+      .find(button => button.textContent?.trim() === 'Ayuda')!.click();
+    fixture.detectChanges();
+    Array.from(host.querySelectorAll<HTMLButtonElement>('#menu-help button'))
+      .find(button => button.textContent?.includes('Manual'))!.click();
+
+    const url = 'https://www.getlibria.org/docs/';
+    if (platform === 'desktop') expect(openExternal).toHaveBeenCalledWith(url);
+    else expect(openTab).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer');
+  });
+
   it.each([
     { update: '2.1.2', expected: 'https://github.com/Gargadon/libria/releases/latest' },
     { update: { version: '2.1.2' }, expected: 'https://github.com/Gargadon/libria/releases/latest' },
@@ -348,8 +367,8 @@ describe('App', () => {
     expect(triggers[0].getAttribute('aria-expanded')).toBe('false');
 
     const help = open(4);
-    expect(help).toHaveLength(1);
-    expect(help[0].disabled).toBe(false);
+    expect(help).toHaveLength(2);
+    expect(help.every(button => !button.disabled)).toBe(true);
     help[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(triggers[4].getAttribute('aria-expanded')).toBe('false');

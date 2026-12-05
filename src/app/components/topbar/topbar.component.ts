@@ -170,6 +170,10 @@ type TopbarMenu = 'file' | 'edit' | 'view' | 'tools' | 'help';
                       </button>
                     }
                     @case ('help') {
+                      <button type="button" class="tb__menu-action" (click)="openManual()">
+                        <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                        <span>{{ 'electron.menu.helpManual' | translate }}</span>
+                      </button>
                       <button type="button" class="tb__menu-action" (click)="aboutRequested.emit()">
                         <span class="material-symbols-outlined" aria-hidden="true">info</span>
                         <span>{{ 'electron.menu.helpAbout' | translate }}</span>
@@ -584,6 +588,12 @@ export class TopbarComponent {
     event.stopPropagation();
     this.setAddOptions(false);
     this.openMenu.update(current => current === menu ? null : menu);
+  }
+
+  async openManual(): Promise<void> {
+    const url = 'https://www.getlibria.org/docs/';
+    if (window.desktopAPI) await window.desktopAPI.openExternal(url);
+    else window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   closeMenu() {

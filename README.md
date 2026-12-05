@@ -219,7 +219,7 @@ La [especificación de plugins](docs/plugins.md) define una API pública para a�
 | `bun run test:native` | Pruebas del backend Rust |
 | `bun run benchmark:desktop` | Medir procesos y consumo de la aplicación de escritorio |
 
-La versión se modifica únicamente en el `package.json` de la raíz; los comandos de compilación y pruebas nativas sincronizan las copias necesarias. Consulta también la [guía de medición de rendimiento](docs/benchmark.md).
+La versión se modifica únicamente en el `package.json` de la raíz; los comandos de compilación y pruebas nativas sincronizan las copias necesarias. Consulta también el [histórico de ediciones](docs/releases/ediciones.md) y la [guía de medición de rendimiento](docs/benchmark.md).
 
 Al migrar desde Electron, los documentos y temas exportados siguen siendo compatibles. Las preferencias, los recientes y las recuperaciones locales no se importan automáticamente, y Drive requiere una nueva autorización. Consulta [la guía de migración a Tauri](docs/tauri.md#compatibilidad-con-la-versión-electron).
 

@@ -1,4 +1,4 @@
-<app-editor-spelling (correction)="applySpellingCorrection($event)"></app-editor-spelling>
+<app-editor-spelling #spelling (correction)="applySpellingCorrection($event)"></app-editor-spelling>
 @if (store.ui.zenMode()) {
   <button
     type="button"
@@ -707,6 +707,12 @@
               </div>
             }
           }
+          <div class="dropcap-spelling-overlay" aria-hidden="true">
+            @for (mark of spelling.dropCapMarks(); track $index) {
+              <span class="dropcap-spelling-mark" [style.left.px]="mark.left"
+                [style.top.px]="mark.top" [style.width.px]="mark.width"></span>
+            }
+          </div>
           <div class="ed__end">{{ 'editor.endFragment' | translate }}</div>
         </article>
       </div>

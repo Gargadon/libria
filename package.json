@@ -1,7 +1,7 @@
 {
   "name": "libria",
-  "version": "2.4.1",
-  "edition": "Woolf",
+  "version": "2.5.0",
+  "edition": "Eco",
   "description": "Aplicación para la creación y maquetación de libros",
   "author": {
     "name": "David Kantun",

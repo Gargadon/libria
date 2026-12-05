@@ -334,7 +334,7 @@ body {
   text-indent: 0;
   text-align: left;
   
-  break-inside: avoid;
+  break-inside: auto;
   widows: 2; orphans: 2;
 }
 .kp-first::first-line {
@@ -344,7 +344,7 @@ body {
 
 /* Vivliostyle needs a regular block to split ::first-line from the rest
    of the paragraph. flow-root bypasses its line styling layout. */
-.has-dropcap { display: block; }
+.has-dropcap { display: block; orphans: 3; }
 .has-dropcap::first-letter {
   font-family: 'Spectral', serif;
   float: left;

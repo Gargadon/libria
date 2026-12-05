@@ -157,7 +157,8 @@ describe('export format regression', () => {
     const original = compose();
     expect(original).toContain('font-variant: small-caps;');
     expect(original).toContain('@page :first');
-    expect(original).toContain('.has-dropcap { display: block; }');
+    expect(original).toContain('.has-dropcap { display: block; orphans: 3; }');
+    expect(original).toMatch(/\.kp-first \{[^}]*break-inside: auto;[^}]*widows: 2; orphans: 2;/);
     store.updateTweak('firstParagraphSmallCaps', false);
     store.updateTweak('hideFirstPageHeaderFooter', false);
     const changed = compose();
@@ -181,7 +182,7 @@ describe('export format regression', () => {
       store.book(), store.chapters(), store.tweaks(),
       store.bookFontFamily(), store.titleFontFamily(), fontsHref, {}, undefined, pagedPreview,
     );
-    expect(html).toContain(`.has-dropcap { display: ${display}; }`);
+    expect(html).toContain(`.has-dropcap { display: ${display}; orphans: 3; }`);
     expect(html).toContain('.kp-first::first-line {\n  font-variant: small-caps;');
     expect(html).toContain('.has-dropcap::first-letter {');
     expect(html).toContain('class="kp-first has-dropcap"');

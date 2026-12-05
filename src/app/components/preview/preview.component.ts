@@ -64,7 +64,7 @@ import { TranslateModule } from '@ngx-translate/core';
     <section class="pv" [class.app--sb-right]="store.tweaks.sidebar() === 'right'">
       <!-- PROFESSIONAL PDF GENERATOR (Hidden on screen, visible on print) -->
       @if (mode() === 'print') {
-      <div class="print-generator" [style.--pw]="pageSize().w" [style.--ph]="pageSize().h">
+      <div class="print-generator" [style.--pw]="pageSize().w" [style.--ph]="pageSize().h" [style.--drop-lines]="store.tweaks.dropCapLines()">
         @for (chapter of chapters(); track chapter.id; let idx = $index) {
           @if (shouldInsertBlankPage(idx)) {
             <div class="print__page print__page--blank"></div>
