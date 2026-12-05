@@ -58,7 +58,8 @@ pub async fn print_html(
     app: tauri::AppHandle,
     html: String,
     options: Value,
-) -> Result<Vec<u8>, String> {
+    filename: String,
+) -> Result<bool, String> {
     if html.len() > MAX_BYTES {
         return Err("El documento supera 100 MB".into());
     }
@@ -136,11 +137,17 @@ pub async fn print_html(
     if metadata.len() > MAX_BYTES as u64 {
         return Err("El PDF supera 100 MB".into());
     }
-    let bytes = std::fs::read(output).map_err(|e| e.to_string())?;
-    if !bytes.starts_with(b"%PDF-") {
-        return Err("El motor no devolvió un PDF válido".into());
-    }
-    Ok(bytes)
+    tauri::async_runtime::spawn_blocking(move || {
+        // Keep the composition temporary directory alive until the destination is saved.
+        let _dir = dir;
+        let bytes = std::fs::read(output).map_err(|e| e.to_string())?;
+        if !bytes.starts_with(b"%PDF-") {
+            return Err("El motor no devolvió un PDF válido".into());
+        }
+        crate::save_export_bytes(&app, &filename, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

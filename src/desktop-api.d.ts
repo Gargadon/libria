@@ -32,7 +32,7 @@ interface DesktopAPI {
   getSystemFonts(): Promise<string[]>;
   getFontVariants(family: string): Promise<{ data: string; mimeType: string; style: string; weight: string }[]>;
   showError(title: string, content: string): Promise<void>;
-  printFromHTML(html: string, options: object): Promise<Uint8Array>;
+  printFromHTML(html: string, options: object, filename: string): Promise<boolean>;
   saveExport(filename: string, bytes: Uint8Array): Promise<boolean>;
   onMenuAction(callback: (action: string) => void): void;
   onCloseRequested(callback: () => void): void;

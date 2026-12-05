@@ -12,6 +12,7 @@ export interface PaperPreviewInput {
   titleFont: string;
   assets: Record<string, string>;
   hyphenationContext: string;
+  focus?: { chapterId: string; blockIndex: number };
 }
 
 export interface PaperPage {
@@ -37,6 +38,7 @@ export class PaperPreviewService {
   private readonly cache = new ChapterPagination<HTMLElement>();
   readonly layout = signal<PaperLayout | null>(null);
   readonly busy = signal(false);
+  readonly provisional = signal(false);
   readonly error = signal('');
   readonly stats = signal({ rendered: 0, reused: 0, fallback: false });
   private doc?: Document;
@@ -145,6 +147,7 @@ export class PaperPreviewService {
         } catch (error) {
           if (!current() || (error as Error).name === 'AbortError') continue;
           console.error('Paper preview composition failed', error);
+          this.provisional.set(false);
           this.error.set('No se pudo actualizar la vista previa.');
         }
       }
@@ -160,8 +163,9 @@ export class PaperPreviewService {
     const bodyIndex = chapters.findIndex(chapter => chapter.kind === 'chapter');
     const context = JSON.stringify([bodyIndex, fontsHref, this.fontsStylesheetUrl, input.hyphenationContext]);
     const previous = this.htmlInput;
-    if (previous?.book !== book || previous.tweaks !== tweaks || previous.assets !== assets ||
-        previous.bodyFont !== bodyFont || previous.titleFont !== titleFont || this.htmlContext !== context) {
+    const layoutChanged = previous?.book !== book || previous.tweaks !== tweaks || previous.assets !== assets ||
+      previous.bodyFont !== bodyFont || previous.titleFont !== titleFont || this.htmlContext !== context;
+    if (layoutChanged) {
       this.chapterHtml = new WeakMap();
     }
     this.htmlInput = input;
@@ -194,6 +198,16 @@ export class PaperPreviewService {
       const pages = await this.render(makeHtml([]), 1);
       return { pages: pages.map(source => ({ chapterId: null, source })), chapters: {}, blockPages: {} };
     }
+    const focus = input.focus;
+    const earlierStart = focus ? this.layout()?.chapters[focus.chapterId]?.startPage : undefined;
+    const chapter = focus && chapters.find(chapter => chapter.id === focus.chapterId);
+    const priority = focus && chapter && (layoutChanged || !this.layout() || this.provisional()) ? {
+      id: focus.chapterId,
+      parity: !chapter.forceOddPage && earlierStart !== undefined && earlierStart % 2 === 0 ? 2 : 1,
+      display: (pages: HTMLElement[]) => {
+        if (current()) this.showProvisional(pages[this.indexChapter(pages)[focus.blockIndex] ?? 0]);
+      },
+    } : undefined;
     let result;
     try {
       result = await this.cache.compose(
@@ -217,6 +231,7 @@ export class PaperPreviewService {
         })),
         (html, parity) => this.render(html, parity),
         current,
+        priority,
       );
     } catch (error) {
       if (!current() || (error as Error).message !== 'Contents pagination did not converge')
@@ -335,6 +350,19 @@ export class PaperPreviewService {
     });
   }
 
+  private showProvisional(source: HTMLElement): void {
+    const display = this.doc?.getElementById('paper-display');
+    if (!display) return;
+    const copy = this.doc!.importNode(source, true);
+    copy.style.display = 'block';
+    copy.style.visibility = 'visible';
+    copy.querySelectorAll('[data-vivliostyle-page-counter]').forEach(counter => counter.textContent = '');
+    display.replaceChildren(copy);
+    if (this.latestInput?.book.lang) display.lang = this.latestInput.book.lang;
+    this.displayed = undefined;
+    this.provisional.set(true);
+  }
+
   showPage(index: number): void {
     this.pageIndex = index;
     const page = this.layout()?.pages[index];
@@ -362,10 +390,12 @@ export class PaperPreviewService {
     }
     display.replaceChildren(copy);
     this.displayed = page;
+    this.provisional.set(false);
     if (this.latestInput?.book.lang) display.lang = this.latestInput.book.lang;
   }
 
   detach(): void {
+    this.provisional.set(false);
     this.generation++;
     this.lifetime++;
     this.pending = undefined;
@@ -376,6 +406,7 @@ export class PaperPreviewService {
   }
 
   suspend(): void {
+    this.provisional.set(false);
     this.generation++;
     this.pending = undefined;
   }

@@ -34,6 +34,7 @@ export class ChapterPagination<T> {
     sources: ChapterSource[],
     render: (html: string, parity: number) => Promise<T[]>,
     current: () => boolean = () => true,
+    priority?: { id: string; parity: number; display: (pages: T[]) => void },
   ): Promise<ChapterPaginationResult<T>> {
     const live = new Set(sources.map((source) => source.id));
     for (const id of this.cache.keys())
@@ -46,6 +47,30 @@ export class ChapterPagination<T> {
     const check = () => {
       if (!current()) throw new DOMException('Superseded composition', 'AbortError');
     };
+    const chapterPages = async (source: ChapterSource, html: string, parity: number) => {
+      let entry = this.cache.get(source.id);
+      if (!entry || entry.html !== html) {
+        entry = { html, variants: new Map() };
+        this.cache.set(source.id, entry);
+      }
+      const cached = entry.variants.get(parity);
+      if (cached) {
+        reused++;
+        return cached;
+      }
+      const pages = await render(html, parity);
+      check();
+      if (!pages.length) throw new Error('Vivliostyle produced an empty chapter');
+      entry.variants.set(parity, pages);
+      rendered++;
+      return pages;
+    };
+    const first = priority && sources.find(source => source.id === priority.id && !source.isContents);
+    if (first && priority) {
+      check();
+      const html = first.html({});
+      priority.display(await chapterPages(first, html, priority.parity));
+    }
     const starts = () => {
       let next = 1;
       const map: Record<string, number> = {};
@@ -69,20 +94,8 @@ export class ChapterPagination<T> {
         if (blank) next++;
         const html = source.html(source.isContents ? starts() : {});
         if (source.isContents) contentsSources.set(source.id, html);
-        let entry = this.cache.get(source.id);
-        if (!entry || entry.html !== html) {
-          entry = { html, variants: new Map() };
-          this.cache.set(source.id, entry);
-        }
         const parity = next % 2 === 0 ? 2 : 1;
-        let pages = entry.variants.get(parity);
-        if (!pages) {
-          pages = await render(html, parity);
-          check();
-          if (!pages.length) throw new Error('Vivliostyle produced an empty chapter');
-          entry.variants.set(parity, pages);
-          rendered++;
-        } else reused++;
+        const pages = await chapterPages(source, html, parity);
         this.counts.set(source.id, pages.length);
         chapters.push({ id: source.id, startPage: next, pages, hasBlankBefore: blank });
         next += pages.length;

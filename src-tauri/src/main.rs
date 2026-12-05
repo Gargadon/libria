@@ -113,34 +113,36 @@ async fn save_export(
     filename: String,
     bytes: Vec<u8>,
 ) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let name = PathBuf::from(&filename)
-            .file_name()
-            .ok_or("Nombre inválido")?
-            .to_string_lossy()
-            .into_owned();
-        let extension = PathBuf::from(&name)
-            .extension()
-            .ok_or("Extensión inválida")?
-            .to_string_lossy()
-            .into_owned();
-        if !["pdf", "epub", "docx", "odt"].contains(&extension.as_str()) {
-            return Err("Formato de exportación inválido".into());
-        }
-        let Some(file) = app
-            .dialog()
-            .file()
-            .set_file_name(&name)
-            .add_filter(&extension.to_uppercase(), &[&extension])
-            .blocking_save_file()
-        else {
-            return Ok(false);
-        };
-        files::atomic_write(&file.into_path().map_err(|e| e.to_string())?, &bytes)?;
-        Ok(true)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || save_export_bytes(&app, &filename, &bytes))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn save_export_bytes(app: &tauri::AppHandle, filename: &str, bytes: &[u8]) -> Result<bool, String> {
+    let name = PathBuf::from(filename)
+        .file_name()
+        .ok_or("Nombre inválido")?
+        .to_string_lossy()
+        .into_owned();
+    let extension = PathBuf::from(&name)
+        .extension()
+        .ok_or("Extensión inválida")?
+        .to_string_lossy()
+        .into_owned();
+    if !["pdf", "epub", "docx", "odt"].contains(&extension.as_str()) {
+        return Err("Formato de exportación inválido".into());
+    }
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_file_name(&name)
+        .add_filter(&extension.to_uppercase(), &[&extension])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    files::atomic_write(&file.into_path().map_err(|e| e.to_string())?, bytes)?;
+    Ok(true)
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import nspell from 'nspell';
 import { EditorSpellingComponent } from './editor-spelling.component';
 import { BookStore } from '../../store/book.store';
+import { ThesaurusService } from '../../services/thesaurus.service';
 import { SpellCheckService } from '../../services/spell-check.service';
 import { PersonalConfigService } from '../../services/personal-config.service';
 import { EditorComponent } from './editor.component';
@@ -99,6 +100,35 @@ describe('editor spelling', () => {
     expect(component.menu()).toBeNull();
     fixture.destroy();
     expect(highlights.has('libria-spelling')).toBe(false);
+  });
+
+  it('looks up selected text and replaces it even when spellcheck is off', async () => {
+    const { fixture, component, store } = await setup();
+    store.updateTweak('spellcheck', false);
+    await fixture.whenStable();
+    const lookup = vi.spyOn(TestBed.inject(ThesaurusService), 'lookup').mockResolvedValue([
+      { label: '', synonyms: [{ label: 'universo (figurado)', replacement: 'universo' }] },
+    ]);
+    const correction = vi.fn();
+    component.correction.subscribe(correction);
+
+    const element = fixture.nativeElement.querySelector('p') as HTMLElement;
+    const range = document.createRange();
+    range.setStart(element.firstChild!, 5);
+    range.setEnd(element.firstChild!, 11);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    const shortcut = new KeyboardEvent('keydown', { key: 'F7', ctrlKey: true, bubbles: true, cancelable: true });
+    element.dispatchEvent(shortcut);
+    await fixture.whenStable();
+    expect(shortcut.defaultPrevented).toBe(true);
+    expect(lookup).toHaveBeenCalledWith(store.documentLang(), ' mundo');
+    const dialog: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(dialog.querySelector('input')?.value).toBe(' mundo');
+    dialog.querySelector<HTMLButtonElement>('.thesaurus-results button')!.click();
+    expect(correction).toHaveBeenCalledWith(expect.objectContaining({ word: ' mundo', replacement: ' universo' }));
+    window.getSelection()!.removeAllRanges();
   });
 
   it('corrects only the clicked occurrence, preserves emphasis, and supports undo', async () => {

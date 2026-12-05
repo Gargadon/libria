@@ -12,6 +12,20 @@ const renderer = () =>
   );
 
 describe('incremental chapter pagination', () => {
+  it('shows the priority chapter first and resolves its definitive parity in book order', async () => {
+    const cache = new ChapterPagination<object>();
+    const render = renderer();
+    const display = vi.fn();
+    const result = await cache.compose([source('cover', 1), source('body', 2)], render, undefined,
+      { id: 'body', parity: 1, display });
+
+    expect(render.mock.calls).toEqual([['body:2', 1], ['cover:1', 1], ['body:2', 2]]);
+    expect(display).toHaveBeenCalledOnce();
+    expect(display.mock.invocationCallOrder[0]).toBeLessThan(render.mock.invocationCallOrder[1]);
+    expect(result.chapters[1].startPage).toBe(2);
+    expect(result.chapters[1].pages[0]).toMatchObject({ parity: 2 });
+  });
+
   it('recomposes only an edited chapter and retains unchanged page objects', async () => {
     const cache = new ChapterPagination<object>();
     const render = renderer();

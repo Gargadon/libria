@@ -1,7 +1,8 @@
-import { Component, ElementRef, afterNextRender, computed, effect, inject, output, signal, DestroyRef } from '@angular/core';
+import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, effect, inject, output, signal, viewChild, DestroyRef } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import type NSpell from 'nspell';
 import { BookStore } from '../../store/book.store';
+import { ThesaurusSense, ThesaurusService } from '../../services/thesaurus.service';
 import { SpellCheckService } from '../../services/spell-check.service';
 import { SpellingRange, spellingAtPoint, spellingRanges } from './spelling-ranges';
 
@@ -12,35 +13,88 @@ export interface SpellingCorrection extends SpellingRange { replacement: string 
   imports: [TranslateModule],
   template: `
     @if (menu(); as menu) {
-      <div class="spelling-menu" role="menu" [attr.aria-label]="'spellcheck.title' | translate"
-        [style.left.px]="menu.x" [style.top.px]="menu.y"
-        (mousedown)="$event.preventDefault(); $event.stopPropagation()" (click)="$event.stopPropagation()"
-        (keydown.escape)="dismiss(); $event.stopPropagation()">
-        <strong>{{ menu.item.word }}</strong>
-        @for (suggestion of suggestions(); track suggestion) {
-          <button role="menuitem" (click)="replace(suggestion)">{{ suggestion }}</button>
-        } @empty { <span>{{ 'spellcheck.noSuggestions' | translate }}</span> }
-        <button role="menuitem" (click)="ignore()">{{ 'spellcheck.ignoreAll' | translate }}</button>
-        <button role="menuitem" (click)="addWord()">{{ 'spellcheck.addToDictionary' | translate }}</button>
-      </div>
+      @if (lookupOpen()) {
+        <section class="spelling-menu thesaurus" role="dialog" [attr.aria-label]="'thesaurus.title' | translate"
+          [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()">
+          <header>
+            <h2>{{ 'thesaurus.title' | translate }}</h2>
+            <button type="button" (click)="closeLookup()">{{ 'thesaurus.close' | translate }}</button>
+          </header>
+          <form (submit)="$event.preventDefault(); search(query.value)">
+            <input #query type="search" spellcheck="false" [value]="menu.item.word"
+              [attr.aria-label]="'thesaurus.word' | translate">
+            <button type="submit">{{ 'thesaurus.search' | translate }}</button>
+          </form>
+          @if (lookupState(); as state) {
+            @if (state.status === 'ready' && state.senses.length) {
+              <div class="thesaurus-results" role="region" [attr.aria-label]="'thesaurus.results' | translate">
+                @for (sense of state.senses; track $index) {
+                  <div class="thesaurus-sense">
+                    @if (sense.label) { <p>{{ sense.label }}</p> }
+                    @for (synonym of sense.synonyms; track synonym.replacement) {
+                      <button type="button" [attr.aria-label]="'thesaurus.replace' | translate: { word: synonym.label }"
+                        (click)="replace(synonym.replacement)">{{ synonym.label }}</button>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="thesaurus-status" role="status">{{ ('thesaurus.' + state.status) | translate }}</p>
+            }
+          }
+        </section>
+      } @else {
+        <div class="spelling-menu" role="group" [attr.aria-label]="menu.item.word"
+          [style.left.px]="menu.x" [style.top.px]="menu.y"
+          (mousedown)="$event.preventDefault(); $event.stopPropagation()" (click)="$event.stopPropagation()">
+          <strong>{{ menu.item.word }}</strong>
+          @if (menu.misspelled) {
+            @for (suggestion of suggestions(); track suggestion) {
+              <button type="button" (click)="replace(suggestion)">{{ suggestion }}</button>
+            } @empty { <span>{{ 'spellcheck.noSuggestions' | translate }}</span> }
+            <button type="button" (click)="ignore()">{{ 'spellcheck.ignoreAll' | translate }}</button>
+            <button type="button" (click)="addWord()">{{ 'spellcheck.addToDictionary' | translate }}</button>
+          }
+          <button #lookupButton type="button" (click)="openLookup()">{{ 'thesaurus.open' | translate }}</button>
+        </div>
+      }
     }
     @if (error()) { <span class="spelling-error" role="status">{{ 'spellcheck.error' | translate }}</span> }
   `,
   styles: `
-    .spelling-menu { position: fixed; z-index: 2200; width: 240px; max-height: min(400px, 90vh); overflow: auto;
+    .spelling-menu { position: fixed; z-index: 2200; box-sizing: border-box;
+      width: min(240px, calc(100vw - 16px)); max-height: min(400px, 90vh); overflow: auto;
       display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--rule); border-radius: 6px;
       background: var(--paper); color: var(--ink); box-shadow: 0 6px 24px #0003; }
     strong, span { padding: 6px 10px; }
     button { text-align: left; padding: 8px 10px; cursor: pointer; background: transparent; border: 0; color: inherit; }
     button:hover, button:focus-visible { background: var(--paper-2); }
+    .thesaurus { box-sizing: border-box; width: min(360px, calc(100vw - 16px));
+      max-height: min(400px, calc(100vh - 16px)); padding: 10px; overflow: hidden; }
+    header, form { display: flex; align-items: center; gap: 6px; }
+    header { justify-content: space-between; }
+    h2 { font-size: 1em; margin: 0; }
+    form { margin-block: 6px; }
+    input { min-width: 0; flex: 1; padding: 6px 8px; font: inherit; color: inherit;
+      background: var(--paper-2); border: 1px solid var(--rule); border-radius: 4px; }
+    .thesaurus-results { overflow: auto; overscroll-behavior: contain; }
+    .thesaurus-sense { display: flex; flex-wrap: wrap; gap: 2px 4px; padding-block: 4px; }
+    .thesaurus-sense + .thesaurus-sense { border-top: 1px solid var(--rule); }
+    .thesaurus-sense p { flex-basis: 100%; margin: 4px 0; font-size: .85em; color: var(--ink-mute); }
+    .thesaurus-sense button { max-width: 100%; overflow-wrap: anywhere; padding: 5px 7px; }
+    .thesaurus-status { margin: 8px 0 4px; }
     .spelling-error { display: block; font-size: 12px; color: var(--ink-mute); }
   `,
 })
 export class EditorSpellingComponent {
   private readonly store = inject(BookStore);
   private readonly spelling = inject(SpellCheckService);
+  private readonly thesaurus = inject(ThesaurusService);
+  private readonly queryInput = viewChild<ElementRef<HTMLInputElement>>('query');
+  private readonly lookupButton = viewChild<ElementRef<HTMLButtonElement>>('lookupButton');
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroy = inject(DestroyRef);
+  private readonly chapterId = computed(() => this.store.activeChapter()?.id);
   private readonly engine = signal<NSpell | null>(null);
   private readonly ignored = signal(new Set<string>());
   private ranges = new WeakMap<HTMLElement, SpellingRange[]>();
@@ -56,13 +110,25 @@ export class EditorSpellingComponent {
   private destroyed = false;
   readonly error = signal(false);
   readonly correction = output<SpellingCorrection>();
-  readonly menu = signal<{ item: SpellingRange; x: number; y: number } | null>(null);
+  readonly menu = signal<{ item: SpellingRange; misspelled: boolean; x: number; y: number } | null>(null);
+  readonly lookupOpen = signal(false);
+  readonly lookupState = signal<{ status: 'loading' | 'ready' | 'error' | 'empty' | 'prompt'; senses: ThesaurusSense[] } | null>(null);
+  private lookupRequest = 0;
   readonly suggestions = computed(() => {
-    const item = this.menu()?.item;
-    return item ? this.engine()?.suggest(item.word).slice(0, 8) || [] : [];
+    const menu = this.menu();
+    return menu?.misspelled ? this.engine()?.suggest(menu.item.word).slice(0, 8) || [] : [];
   });
 
   constructor() {
+    afterRenderEffect(() => {
+      const query = this.queryInput()?.nativeElement;
+      if (query) {
+        query.focus();
+        query.select();
+      } else {
+        this.lookupButton()?.nativeElement.focus({ preventScroll: true });
+      }
+    });
     effect(() => {
       const language = this.store.domLang();
       const enabled = this.store.tweaks.spellcheck();
@@ -75,12 +141,17 @@ export class EditorSpellingComponent {
       }).catch(() => { if (!this.destroyed && request === this.request) this.error.set(true); });
     });
     effect(() => {
+      this.chapterId();
+      this.store.documentLang();
+      this.store.tweaks.spellcheck();
+      this.dismiss();
+    });
+    effect(() => {
       this.store.activeChapter();
       this.store.tweaks.spellcheck();
       this.engine();
       this.ignored();
       this.spelling.revision();
-      this.dismiss();
       this.schedule();
     });
     afterNextRender(() => {
@@ -94,7 +165,7 @@ export class EditorSpellingComponent {
       root.addEventListener('input', this.onInput);
       document.addEventListener('pointerdown', this.outside);
       document.addEventListener('keydown', this.keyboard);
-      document.addEventListener('scroll', this.dismiss, true);
+      document.addEventListener('scroll', this.onScroll, true);
       window.addEventListener('resize', this.dismiss);
       this.schedule();
       this.destroy.onDestroy(() => {
@@ -103,7 +174,7 @@ export class EditorSpellingComponent {
         root.removeEventListener('input', this.onInput);
         document.removeEventListener('pointerdown', this.outside);
         document.removeEventListener('keydown', this.keyboard);
-        document.removeEventListener('scroll', this.dismiss, true);
+        document.removeEventListener('scroll', this.onScroll, true);
         window.removeEventListener('resize', this.dismiss);
       });
     });
@@ -115,14 +186,40 @@ export class EditorSpellingComponent {
   }
 
   private get root() { return this.element.nativeElement.parentElement!; }
-  readonly dismiss = () => this.menu.set(null);
+  readonly dismiss = () => {
+    this.menu.set(null);
+    this.lookupOpen.set(false);
+    this.lookupState.set(null);
+    this.lookupRequest++;
+  };
   private readonly outside = (event: Event) => {
     if (!this.element.nativeElement.contains(event.target as Node)) this.dismiss();
   };
+  private readonly onScroll = (event: Event) => {
+    const element = this.menu()?.item.element;
+    if (!this.lookupOpen() && element && event.target instanceof Node && event.target.contains(element)) {
+      this.dismiss();
+    }
+  };
   private readonly keyboard = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' || !this.element.nativeElement.contains(event.target as Node)) this.dismiss();
+    if (event.key === 'Escape' && this.menu()) {
+      event.preventDefault();
+      this.closeLookup();
+    } else if (event.key === 'F7' && event.ctrlKey && !event.altKey && !event.shiftKey) {
+      const target = this.editableTarget(event.target);
+      const item = target && this.selectionItem(target);
+      if (item) {
+        event.preventDefault();
+        const rect = item.range.getBoundingClientRect?.() ?? item.element.getBoundingClientRect();
+        this.showMenu(item, false, rect.left, rect.bottom);
+        this.openLookup();
+      }
+    } else if (!this.element.nativeElement.contains(event.target as Node)) {
+      this.dismiss();
+    }
   };
   private readonly onInput = (event: Event) => {
+    if (this.element.nativeElement.contains(event.target as Node)) return;
     this.invalidateTarget(event.target);
     this.dismiss();
     this.schedule();
@@ -213,25 +310,86 @@ export class EditorSpellingComponent {
     this.dirty.clear();
   }
 
+  private editableTarget(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element) || target.closest('[contenteditable="false"], [data-fn]')) return null;
+    const editable = target.closest<HTMLElement>('[data-libria-spelling]');
+    return editable && this.root.contains(editable) ? editable : null;
+  }
+
+  private selectionItem(element: HTMLElement, point?: MouseEvent): SpellingRange | undefined {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (!element.contains(range.commonAncestorContainer)) return;
+    if (range.collapsed) {
+      if (point) return;
+      return spellingRanges(element, () => false).find(item => item.range.isPointInRange(range.startContainer, range.startOffset));
+    }
+    const word = range.toString();
+    if (!/\p{L}/u.test(word) || word.length > 160 || /[\r\n]/.test(word) ||
+        range.cloneContents().querySelector('br, [contenteditable="false"], [data-fn], p, li, td, th')) return;
+    const item = { word, range: range.cloneRange(), element };
+    return point ? spellingAtPoint([item], point.clientX, point.clientY) : item;
+  }
+
+  private showMenu(item: SpellingRange, misspelled: boolean, x: number, y: number) {
+    this.dismiss();
+    this.menu.set({ item, misspelled,
+      x: Math.max(8, Math.min(x, window.innerWidth - 368)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 410)) });
+  }
+
   readonly contextMenu = (event: MouseEvent) => {
     event.preventDefault();
     this.dismiss();
-    if (!this.store.tweaks.spellcheck()) return;
+    const target = this.editableTarget(event.target);
+    if (!target) return;
     const correct = this.prepare();
     this.schedule();
-    const target = event.target instanceof Element ? event.target.closest('[data-libria-spelling]') : null;
-    if (!target || !correct) return;
-    const item = spellingAtPoint(this.rangesFor(target as HTMLElement, correct), event.clientX, event.clientY);
-    if (!item) return;
-    this.menu.set({ item, x: Math.max(8, Math.min(event.clientX, window.innerWidth - 256)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 410)) });
+    const { clientX: x, clientY: y } = event;
+    const selected = this.selectionItem(target, event);
+    const misspelling = correct && spellingAtPoint(this.rangesFor(target, correct), x, y);
+    const item = selected || misspelling || spellingAtPoint(spellingRanges(target, () => false), x, y);
+    if (item) this.showMenu(item, !!misspelling && misspelling.word === item.word, x, y);
   };
+
+  openLookup() {
+    const item = this.menu()?.item;
+    if (!item) return;
+    this.lookupOpen.set(true);
+    void this.search(item.word);
+  }
+
+  closeLookup() {
+    const element = this.menu()?.item.element;
+    this.dismiss();
+    if (element?.isConnected) element.focus({ preventScroll: true });
+  }
+
+  async search(query: string) {
+    const request = ++this.lookupRequest;
+    if (!query.trim()) {
+      this.lookupState.set({ status: 'prompt', senses: [] });
+      return;
+    }
+    this.lookupState.set({ status: 'loading', senses: [] });
+    try {
+      const senses = await this.thesaurus.lookup(this.store.documentLang(), query);
+      if (!this.destroyed && request === this.lookupRequest) {
+        this.lookupState.set({ status: senses.length ? 'ready' : 'empty', senses });
+      }
+    } catch {
+      if (!this.destroyed && request === this.lookupRequest) this.lookupState.set({ status: 'error', senses: [] });
+    }
+  }
 
   replace(replacement: string) {
     const item = this.menu()?.item;
     this.dismiss();
     if (item && item.element.isConnected && item.range.toString() === item.word) {
-      this.correction.emit({ ...item, replacement });
+      const leading = item.word.match(/^\s*/)?.[0] ?? '';
+      const trailing = item.word.match(/\s*$/)?.[0] ?? '';
+      this.correction.emit({ ...item, replacement: leading + replacement + trailing });
       this.schedule();
     }
   }

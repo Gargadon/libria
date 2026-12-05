@@ -34,7 +34,7 @@ describe('export format regression', () => {
       saveExport: vi.fn(async (filename, bytes) => {
         saved = { filename, bytes };
       }),
-      printFromHTML: vi.fn(async () => new Uint8Array([37, 80, 68, 70])),
+      printFromHTML: vi.fn(async () => true),
     } as unknown as DesktopAPI;
     store = TestBed.inject(BookStore);
     store.createNewProject();
@@ -146,9 +146,9 @@ describe('export format regression', () => {
     expect(window.desktopAPI!.printFromHTML).toHaveBeenCalledWith(
       expect.stringContaining('Texto'),
       expect.objectContaining({ printBackground: true, displayHeaderFooter: false, author: 'Autora', title: 'Libro de prueba' }),
+      'Libro de prueba.pdf',
     );
-    expect(saved.filename).toBe('Libro de prueba.pdf');
-    expect([...saved.bytes]).toEqual([37, 80, 68, 70]);
+    expect(window.desktopAPI!.saveExport).not.toHaveBeenCalled();
     expect(store.isExporting()).toBe(false);
   });
 
@@ -190,12 +190,12 @@ describe('export format regression', () => {
   it('passes all authors to PDF export and falls back to the legacy author field', async () => {
     store.updateBookMetadata({ authors: ['Autora', 'Coautor'] });
     await service.exportPdf();
-    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ author: 'Autora, Coautor' }));
-    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.stringContaining('<meta name="author" content="Autora, Coautor">'), expect.anything());
+    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ author: 'Autora, Coautor' }), 'Libro de prueba.pdf');
+    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.stringContaining('<meta name="author" content="Autora, Coautor">'), expect.anything(), 'Libro de prueba.pdf');
     store.updateBookMetadata({ authors: [], author: 'Autor antiguo' });
     await service.exportPdf();
-    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ author: 'Autor antiguo' }));
-    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.stringContaining('<meta name="author" content="Autor antiguo">'), expect.anything());
+    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ author: 'Autor antiguo' }), 'Libro de prueba.pdf');
+    expect(window.desktopAPI!.printFromHTML).toHaveBeenLastCalledWith(expect.stringContaining('<meta name="author" content="Autor antiguo">'), expect.anything(), 'Libro de prueba.pdf');
   });
 
   it('exports an inherited chapter illustration once and respects explicit opt-outs', async () => {

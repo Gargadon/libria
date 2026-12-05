@@ -4,7 +4,6 @@ import { BookStore } from '../../store/book.store';
 
 import { AssetService } from '../asset.service';
 
-import { ExportFileService } from './export-file.service';
 import { resolveChapters, pageSizeToInches } from './export-utils';
 import { PrintHtmlService } from './print-html.service';
 import { withReviewMarks } from '../../utils/review-changes';
@@ -14,7 +13,6 @@ export class PdfExportService {
   private readonly store = inject(BookStore);
   private readonly ts = inject(TranslateService);
   private readonly assetService = inject(AssetService);
-  private readonly files = inject(ExportFileService);
   private readonly printHtml = inject(PrintHtmlService);
 
   async exportPdf() {
@@ -63,9 +61,7 @@ export class PdfExportService {
       // We use CSS @page margin boxes for headers and footers instead of legacy printToPDF templates
       pdfOptions['displayHeaderFooter'] = false;
 
-      const pdfData = await (window as any).desktopAPI.printFromHTML(html, pdfOptions);
-      const blob = new Blob([pdfData], { type: 'application/pdf' });
-      await this.files.downloadFile(blob, `${book.title}.pdf`);
+      await window.desktopAPI!.printFromHTML(html, pdfOptions, `${book.title}.pdf`);
     } catch (error) {
       console.error('PDF export failed', error);
       if (window.desktopAPI)

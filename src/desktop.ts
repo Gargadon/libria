@@ -50,7 +50,7 @@ export async function initializeDesktop(): Promise<void> {
     getSystemFonts: () => invoke('system_fonts'),
     getFontVariants: (family) => invoke('font_variants', { family }),
     showError: async (title, content) => { await message(content, { title, kind: 'error' }); },
-    printFromHTML: async (html, options) => new Uint8Array(await invoke<number[]>('print_html', { html, options })),
+    printFromHTML: (html, options, filename) => invoke('print_html', { html, options, filename }),
     saveExport: async (filename, bytes) => invoke('save_export', { filename, bytes: Array.from(bytes) }),
     onMenuAction: (callback) => { menuListeners.add(callback); },
     onCloseRequested: (callback) => { closeListeners.add(callback); },

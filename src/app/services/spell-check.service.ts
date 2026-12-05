@@ -8,7 +8,7 @@ export class SpellCheckService {
 
   loadDictionary(language: string): Promise<import('nspell')> {
     const lang = language.split('-')[0];
-    if (!['es', 'en', 'fr', 'it', 'pt'].includes(lang)) {
+    if (!['es', 'en', 'fr', 'it', 'pt', 'de'].includes(lang)) {
       return Promise.reject(new Error('Unsupported spelling language: ' + language));
     }
     let dictionary = this.dictionaries.get(lang);

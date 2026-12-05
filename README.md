@@ -38,7 +38,8 @@ Un panel de control con parámetros ajustables para ver cómo quedará tu libro 
 
 ### Revisión Ortográfica Integrada
 
-- **Corrector propio sin conexión:** Motor `nspell` con diccionarios incluidos de español, inglés, francés, italiano y portugués. Utiliza el idioma del documento, independiente del idioma de la interfaz.
+- **Corrector propio sin conexión:** Motor `nspell` con diccionarios incluidos de español, inglés, francés, italiano, portugués y alemán. Utiliza el idioma del documento, independiente del idioma de la interfaz.
+- **Sinónimos sin conexión:** Búsqueda por palabra o expresión en español, inglés, francés, italiano, portugués y alemán. Abre **Buscar sinónimos** con clic derecho o `Ctrl+F7`. [Fuentes y licencias](public/thesauri/SOURCES.md).
 - **Corrección durante la escritura:** Subrayado de errores y sugerencias mediante clic derecho, con opciones para ignorar palabras o añadirlas al diccionario personal. El subrayado requiere compatibilidad del WebView con CSS Highlights.
 - **Revisión del capítulo:** Panel accesible con `F7` para recorrer errores, ver su contexto y aplicar sugerencias conservando el formato enriquecido.
 - **Diccionario personal:** Panel lateral con búsqueda, paginación, alta y eliminación de palabras. Se guarda en el almacenamiento nativo de escritorio o en LocalStorage en la versión web.

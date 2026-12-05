@@ -36,6 +36,15 @@ import { TranslateModule } from '@ngx-translate/core';
       font: 14px/1.5 var(--ui);
       pointer-events: none;
     }
+    .pv__paper-loading--progress {
+      inset: auto 8px 8px;
+      flex-direction: row;
+      gap: 8px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .pv__paper-loading--progress .pv__paper-spinner { width: 14px; height: 14px; border-width: 2px; }
     .pv__paper-spinner {
       width: 32px;
       height: 32px;
@@ -203,7 +212,8 @@ import { TranslateModule } from '@ngx-translate/core';
                 (load)="onPrintFrameLoad()"
               ></iframe>
               @if (paperLoading()) {
-                <div class="pv__paper-loading" role="status" aria-live="polite" aria-atomic="true">
+                <div class="pv__paper-loading" [class.pv__paper-loading--progress]="paperPreview.provisional()"
+                  role="status" aria-live="polite" aria-atomic="true">
                   <span class="pv__paper-spinner" aria-hidden="true"></span>
                   <span>{{ 'preview.loadingPaper' | translate }}</span>
                 </div>
@@ -591,7 +601,12 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
       };
       untracked(() => {
         clearTimeout(this.printHtmlTimeout);
-        if (ready && input) this.printHtmlTimeout = setTimeout(() => this.paperPreview.update(input), 300);
+        if (ready && input) this.printHtmlTimeout = setTimeout(() => {
+          const chapterId = this.store.activeChapterId();
+          const position = this.editorPosition.position();
+          const blockIndex = position?.chapterId === chapterId ? position.blockIndex : 0;
+          this.paperPreview.update({ ...input, focus: { chapterId, blockIndex } });
+        }, 300);
       });
     });
 
@@ -742,7 +757,7 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
           void this.finishDeviceMeasurement(chapter, generation);
         });
       }, { injector: this.injector });
-    }, 50);
+    });
   }
 
   private async finishDeviceMeasurement(chapter: Chapter, generation: number) {

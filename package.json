@@ -83,6 +83,7 @@
     "@types/jszip": "^3.4.1",
     "@types/nspell": "^2.1.6",
     "@types/pdfkit": "^0.17.6",
+    "dictionary-de": "^3.0.0",
     "dictionary-en": "^4.0.0",
     "dictionary-en-gb": "^3.0.0",
     "dictionary-es": "^4.0.0",

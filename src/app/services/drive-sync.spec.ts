@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FileService } from './file.service';
@@ -8,14 +9,14 @@ import { RecentProjectsService } from './recent-projects.service';
 describe('Drive synchronization', () => {
   afterEach(() => { TestBed.resetTestingModule(); delete window.desktopAPI; });
   function fixture() {
-    let title = 'Original';
+    const title = signal('Original');
     let dirty = true;
-    const store = { book: () => ({ title }), tweaks: () => ({}), activeChapterId: () => null,
+    const store = { book: () => ({ title: title() }), tweaks: () => ({}), activeChapterId: () => null,
       chapters: () => [], notes: () => [], writingGoals: () => ({}), characters: () => [], locations: () => [],
       documentRevision: () => 0, modifiedAt: () => '', modifiedBy: () => '', setDocumentStamp: vi.fn(),
       personalConfig: () => ({ userName: 'writer' }), review: () => null,
       markAsSaved: vi.fn(() => { dirty = false; }), setIsSaving: vi.fn(), closeDocument: vi.fn(),
-      loadDocument: vi.fn((document: any) => { title = document.metadata.title; dirty = false; }), isDirty: () => dirty };
+      loadDocument: vi.fn((document: any) => { title.set(document.metadata.title); dirty = false; }), isDirty: () => dirty };
     const api = { driveCacheFile: vi.fn().mockResolvedValue('local.libria'),
       driveStatus: vi.fn().mockResolvedValue({ connected: true, account: { email: 'writer@example.test' } }),
       driveFileMetadata: vi.fn().mockResolvedValue({ version: '1' }),
@@ -23,13 +24,28 @@ describe('Drive synchronization', () => {
       readFile: vi.fn(), driveCachedLink: vi.fn(), showError: vi.fn().mockResolvedValue(undefined) };
     window.desktopAPI = api as unknown as DesktopAPI;
     TestBed.configureTestingModule({ providers: [
-      { provide: BookStore, useValue: store }, { provide: AssetService, useValue: { getAll: () => ({}) } },
+      { provide: BookStore, useValue: store }, { provide: AssetService, useValue: { assets: signal({}), getAll: () => ({}) } },
       { provide: RecentProjectsService, useValue: { add: vi.fn() } },
     ] });
     const files = TestBed.inject(FileService);
     files.driveLink.set({ id: 'book', name: 'Book.libria', version: '1', account: 'writer@example.test', baseline: files.documentContent() });
-    return { files, api, store, edit: (value: string) => { title = value; dirty = true; } };
+    return { files, api, store, edit: (value: string) => { title.set(value); dirty = true; } };
   }
+  it('reuses the cached local copy across identical polls and writes an edit', async () => {
+    const f = fixture();
+    await f.files.syncDrive();
+    await f.files.syncDrive();
+    expect(f.api.driveCacheFile).toHaveBeenCalledTimes(1);
+    expect(f.api.driveFileMetadata).toHaveBeenCalledTimes(2);
+
+    f.edit('Next chapter');
+    await f.files.syncDrive();
+    expect(f.api.driveCacheFile).toHaveBeenCalledTimes(3);
+    expect(f.api.driveWriteFile).toHaveBeenCalledExactlyOnceWith(
+      'book', '1', f.files.documentContent(), 'writer@example.test',
+    );
+    expect(f.files.driveLink()?.version).toBe('2');
+  });
   it('saves and permits closing while a Drive network request is still stalled', async () => {
     const f = fixture();
     let resume!: (value: { version: string }) => void;

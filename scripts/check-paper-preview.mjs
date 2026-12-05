@@ -348,16 +348,17 @@ const server = http.createServer((req, res) => {
     assert.equal(edit.stats.rendered, 1);
     assert.equal(edit.stats.reused, 4);
     assert.equal(edit.sameFrame, true);
-    await page.evaluate(() =>
-      ng.getComponent(document.querySelector('app-preview')).store.updateTweak('mode', 'dark'),
-    );
-    await page.waitForFunction(
-      () => {
-        const s = ng.getComponent(document.querySelector('app-preview')).paperPreview;
-        return !s.busy() && s.stats().rendered === 0;
-      },
-      { timeout: 10000 },
-    );
+    const unchangedAfterTheme = await page.evaluate(async () => {
+      const preview = ng.getComponent(document.querySelector('app-preview'));
+      const layout = preview.paperPreview.layout();
+      const stats = preview.paperPreview.stats();
+      preview.store.updateTweak('mode', 'dark');
+      // Allow the paper composition debounce to elapse.
+      await new Promise(resolve => setTimeout(resolve, 450));
+      return !preview.paperPreview.busy() && preview.paperPreview.layout() === layout
+        && preview.paperPreview.stats() === stats;
+    });
+    assert.equal(unchangedAfterTheme, true);
     console.log(
       'UI_ONLY',
       await page.evaluate(() =>

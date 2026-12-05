@@ -1,4 +1,4 @@
-import { Injectable, inject, signal, DestroyRef } from '@angular/core';
+import { Injectable, computed, inject, signal, DestroyRef } from '@angular/core';
 import { BookStore } from '../store/book.store';
 import { AssetService } from './asset.service';
 import { Chapter, LibriaDocument, LIBRIA_SCHEMA_VERSION } from '../models/book.models';
@@ -21,6 +21,9 @@ export class FileService {
   private syncRequested = false;
   readonly conflictVersion = signal<string | null>(null);
   private driveWrites: Promise<unknown> = Promise.resolve();
+  private driveCache?: { epoch: number; path: string; content: string };
+  private readonly serializedDocument = computed(() =>
+    JSON.stringify(this.buildDoc(this.assetService.assets()), null, 2));
   private readonly online = () => {
     if (this.driveLink() && this.autoSync() && this.syncState() !== 'conflict') void this.syncDrive();
   };
@@ -36,17 +39,20 @@ export class FileService {
       if (epoch !== this.epoch) return null;
       const link = updatedLink ?? this.driveLink();
       if (!link) return null;
+      const cached = this.driveCache;
+      if (!updatedLink && cached?.epoch === epoch && cached.content === content) return cached.path;
       const path = await window.desktopAPI!.driveCacheFile(link, content);
       if (epoch !== this.epoch) return null;
       this.currentPath = path;
+      this.driveCache = { epoch, path, content };
       if (updatedLink) this.driveLink.set(updatedLink);
       return path;
     });
     this.driveWrites = task;
     return task;
   }
-  private detachDrive() { this.epoch++; this.syncRequested = false; this.conflictVersion.set(null); this.driveLink.set(null); this.syncState.set('idle'); this.syncError.set(''); }
-  documentContent(): string { return JSON.stringify(this.buildDoc(), null, 2); }
+  private detachDrive() { this.epoch++; this.driveCache = undefined; this.syncRequested = false; this.conflictVersion.set(null); this.driveLink.set(null); this.syncState.set('idle'); this.syncError.set(''); }
+  documentContent(): string { return this.serializedDocument(); }
   async openDriveDocument(document: DriveDocument): Promise<void> {
     this.validateExternalDocument(document.content);
     const epoch = this.epoch, previous = this.documentContent();
@@ -255,8 +261,7 @@ export class FileService {
       this.store.personalConfig().userName || '',
     );
     const epoch = this.epoch;
-    const doc = this.buildDoc();
-    const json = JSON.stringify(doc, null, 2);
+    const json = this.documentContent();
     let saved = false;
 
     try {

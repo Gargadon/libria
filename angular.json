@@ -80,6 +80,21 @@
                 "output": "/dictionaries/pt/"
               },
               {
+                "glob": "index.aff",
+                "input": "node_modules/dictionary-de",
+                "output": "/dictionaries/de/"
+              },
+              {
+                "glob": "index.dic",
+                "input": "node_modules/dictionary-de",
+                "output": "/dictionaries/de/"
+              },
+              {
+                "glob": "license",
+                "input": "node_modules/dictionary-de",
+                "output": "/dictionaries/de/"
+              },
+              {
                 "glob": "**/*",
                 "input": "node_modules/@vivliostyle/viewer/lib",
                 "output": "/vivliostyle/"
