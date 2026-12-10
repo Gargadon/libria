@@ -1,7 +1,7 @@
 {
   "name": "libria",
-  "version": "2.5.0",
-  "edition": "Eco",
+  "version": "2.6.0",
+  "edition": "Rowling",
   "description": "Aplicación para la creación y maquetación de libros",
   "author": {
     "name": "David Kantun",

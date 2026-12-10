@@ -1,7 +1,7 @@
 # Maintainer: David Kantun <dkantun@gmail.com>
 
 pkgname=libria
-pkgver=2.3.3
+pkgver=2.6.0
 pkgrel=1
 pkgdesc="Creación y maquetación de libros con dictado local sin conexión"
 arch=('x86_64')
