@@ -5,6 +5,7 @@ import { tocEntries, sortFootnotesByPosition } from '../../models/book.models';
 
 import { AssetService } from '../asset.service';
 
+import { conversationCss, conversationHtml } from '../../utils/conversation';
 import { sanitizeRichHtml } from '../../utils/block-html';
 import { withReviewMarks } from '../../utils/review-changes';
 
@@ -176,7 +177,7 @@ ${tweaks.firstParagraphSmallCaps ? '.first-p::first-line { font-variant: small-c
 .kp-fnpanel-rule { border: 0; border-top: 1px solid #ccc; margin-bottom: 0.8em; }
 .kp-fnpanel-item { margin-bottom: 0.4em; line-height: 1.4; }
 .kp-fnpanel-num { font-weight: bold; }
-.kp-epigraph { text-align: center; margin: 1.5em 0; }
+${chapters.some(chapter => chapter.body.some(block => block.type === 'conversation')) ? conversationCss : ''}.kp-epigraph { text-align: center; margin: 1.5em 0; }
 .kp-epigraph blockquote { font-style: italic; font-size: 0.9em; margin: 0; }
 .kp-epigraph cite { display: block; margin-top: 0.5em; font-size: 0.85em; color: #555; }
 .kp-verse { font-family: 'Courier New', Courier, monospace; font-size: 0.9em; white-space: pre-line; line-height: 1.6; margin: 1em 0; }
@@ -256,6 +257,9 @@ ${dropCapStyles}`,
                 break;
               case 'p':
                 contentParts.push(`<p>${raw}</p>`);
+                break;
+              case 'conversation':
+                if (b.conversation) contentParts.push(conversationHtml(b.conversation));
                 break;
               case 'blockquote':
                 contentParts.push(`<blockquote>${raw}</blockquote>`);

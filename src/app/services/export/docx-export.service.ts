@@ -6,6 +6,7 @@ import { sortFootnotesByPosition } from '../../models/book.models';
 
 import { AssetService } from '../asset.service';
 
+import { conversationLabel, conversationRows } from '../../utils/conversation';
 import { sanitizeRichHtml } from '../../utils/block-html';
 
 import type {
@@ -316,6 +317,33 @@ export class DocxExportService {
               );
               prevIsBody = true;
               break;
+            case 'conversation': {
+              if (!b.conversation) break;
+              const bubbles = b.conversation.style === 'bubbles';
+              for (const message of conversationRows(b.conversation)) {
+                const label = conversationLabel(message);
+                const runs = label ? [new this._docx.TextRun({
+                  text: label + (bubbles ? '' : ': '), font: bodyFont, size: fs, bold: true,
+                })] : [];
+                message.text.split(/\r\n|\r|\n/).forEach((text, index) => {
+                  runs.push(new this._docx.TextRun({
+                    text, font: bodyFont, size: fs, break: index || (bubbles && label) ? 1 : 0,
+                  }));
+                });
+                children.push(new this._docx.Paragraph({
+                  alignment: bubbles && message.outgoing ? 'right' : 'left',
+                  keepLines: true,
+                  spacing: { line: lsp, after: pg },
+                  ...(bubbles ? {
+                    indent: message.outgoing ? { left: 720 } : { right: 720 },
+                    shading: { fill: message.outgoing ? 'E6E6E6' : 'F3F3F3' },
+                  } : {}),
+                  children: runs,
+                }));
+              }
+              prevIsBody = false;
+              break;
+            }
             case 'blockquote':
               children.push(
                 new this._docx.Paragraph({

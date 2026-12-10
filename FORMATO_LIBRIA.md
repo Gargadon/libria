@@ -129,6 +129,9 @@ Lista ordenada de objetos `Chapter`. Cada capítulo se compone de:
     - `"verse"`: Poesía o estrofas.
     - `"code"`: Código preformateado.
     - `"table"`: Tabla almacenada como HTML enriquecido.
+    - `"conversation"`: Conversación. Usa `conversation.style` (`"classic"` o `"bubbles"`)
+      y `conversation.messages`, una lista ordenada con `sender`, `text` y `time`
+      como cadenas. Una hora sin indicar se guarda como `""`.
     - `"scene-break"`: Separador visual de escenas.
     - `"page-break"`: Salto de página manual.
     - `"image"`: Bloque de imagen.

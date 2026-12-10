@@ -7,7 +7,7 @@ pkgdesc="Creación y maquetación de libros con dictado local sin conexión"
 arch=('x86_64')
 url="https://github.com/Gargadon/libria"
 license=('AGPL-3.0-only')
-depends=('webkit2gtk-4.1' 'libappindicator-gtk3' 'alsa-lib' 'dbus' 'ghostscript' 'chromium' 'vosk-api')
+depends=('webkit2gtk-4.1' 'libappindicator-gtk3' 'alsa-lib' 'dbus' 'ghostscript' 'nss' 'vosk-api')
 makedepends=('bun' 'nodejs' 'npm' 'rust' 'pkgconf')
 provides=("${pkgname}")
 source=("${url}/archive/v${pkgver}.tar.gz")
@@ -21,8 +21,9 @@ prepare() {
 build() {
   cd "${srcdir}/libria-${pkgver}"
   bun run build
-  # Download the six models at build time; Vosk and Chromium come from Arch.
-  LIBRIA_VOSK_SYSTEM_ENGINE=1 node scripts/prepare-tauri.mjs --system-browser
+  # Use system Vosk and ship the same PDF browser as the official installers.
+  LIBRIA_VOSK_SYSTEM_ENGINE=1 node scripts/prepare-tauri.mjs
+  node scripts/smoke-pdf-runtime.mjs
   cargo build --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
   src-tauri/target/release/libria --verify-dictation-resources build/tauri-resources/vosk
 }

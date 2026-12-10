@@ -1,4 +1,4 @@
-import { LIBRIA_SCHEMA_VERSION, LibriaDocument } from '../models/book.models';
+import { ConversationMessage, LIBRIA_SCHEMA_VERSION, LibriaDocument } from '../models/book.models';
 import { createId } from './ids';
 
 /**
@@ -147,6 +147,15 @@ export function validateLibriaDocument(doc: any): doc is LibriaDocument {
       }
       if (block.text !== undefined && typeof block.text !== 'string') {
         throw new Error(`El texto del bloque ${j} del capítulo "${ch.id}" es inválido.`);
+      }
+      if (block.type === 'conversation') {
+        const chat = block.conversation;
+        if (!chat || !['classic', 'bubbles'].includes(chat.style) ||
+            !Array.isArray(chat.messages) || chat.messages.some((message: ConversationMessage | null) =>
+              !message || [message.sender, message.text, message.time].some(value => typeof value !== 'string')
+            )) {
+          throw new Error(`La conversación del bloque ${j} del capítulo "${ch.id}" es inválida.`);
+        }
       }
       if (block.html !== undefined && typeof block.html !== 'string') {
         throw new Error(`El HTML del bloque ${j} del capítulo "${ch.id}" es inválido.`);

@@ -6,6 +6,7 @@ import { sortFootnotesByPosition } from '../../models/book.models';
 
 import { AssetService } from '../asset.service';
 
+import { conversationLabel, conversationRows } from '../../utils/conversation';
 import { sanitizeRichHtml } from '../../utils/block-html';
 import { withReviewMarks } from '../../utils/review-changes';
 
@@ -251,6 +252,17 @@ ${imageManifest.join('')}</manifest:manifest>`,
             case 'first-p':
               contentParts.push(`<text:p text:style-name="Standard">${formatted}</text:p>`);
               break;
+            case 'conversation': {
+              if (!b.conversation) break;
+              const bubbles = b.conversation.style === 'bubbles';
+              for (const message of conversationRows(b.conversation)) {
+                const label = esc(conversationLabel(message));
+                const text = esc(message.text).replace(/\r\n|\r|\n/g, '<text:line-break/>');
+                const style = bubbles ? (message.outgoing ? 'Chat_Outgoing' : 'Chat_Incoming') : 'Chat_Classic';
+                contentParts.push(`<text:p text:style-name="${style}">${label ? `<text:span text:style-name="Chat_Sender">${label}</text:span>${bubbles ? '<text:line-break/>' : ': '}` : ''}${text}</text:p>`);
+              }
+              break;
+            }
             case 'blockquote':
             case 'epigraph':
               contentParts.push(`<text:p text:style-name="Blockquote">${formatted}</text:p>`);
@@ -355,7 +367,17 @@ ${imageManifest.join('')}</manifest:manifest>`,
       <style:paragraph-properties fo:margin-top="0.25in" fo:margin-bottom="0.1in" fo:keep-with-next="always"/>
       <style:text-properties fo:font-size="12pt" fo:font-weight="bold"/>
     </style:style>
-    <style:style style:name="Blockquote" style:family="paragraph" style:parent-style-name="Standard">
+${chapters.some(chapter => chapter.body.some(block => block.type === "conversation")) ? `    <style:style style:name="Chat_Classic" style:family="paragraph" style:parent-style-name="Standard">
+      <style:paragraph-properties fo:text-align="start" fo:text-indent="0in" fo:keep-together="always"/>
+    </style:style>
+    <style:style style:name="Chat_Incoming" style:family="paragraph" style:parent-style-name="Chat_Classic">
+      <style:paragraph-properties fo:margin-right="0.5in" fo:padding="0.06in" fo:background-color="#f3f3f3"/>
+    </style:style>
+    <style:style style:name="Chat_Outgoing" style:family="paragraph" style:parent-style-name="Chat_Classic">
+      <style:paragraph-properties fo:text-align="end" fo:margin-left="0.5in" fo:padding="0.06in" fo:background-color="#e6e6e6"/>
+    </style:style>
+    <style:style style:name="Chat_Sender" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+` : ''}    <style:style style:name="Blockquote" style:family="paragraph" style:parent-style-name="Standard">
       <style:paragraph-properties fo:margin-left="0.5in" fo:margin-right="0.5in" fo:margin-top="0.1in" fo:margin-bottom="0.1in" fo:text-align="justify"/>
       <style:text-properties fo:font-size="11pt" fo:font-style="italic"/>
     </style:style>

@@ -3,6 +3,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
+    process::Stdio,
     time::Duration,
 };
 use tauri::Manager;
@@ -117,21 +118,24 @@ pub async fn print_html(
         .arg(runtime)
         .env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    let result = tokio::time::timeout(Duration::from_secs(180), command.output())
+    let result = tokio::time::timeout(Duration::from_secs(180), command.status())
         .await
         .map_err(|_| "La exportación PDF tardó demasiado")?
         .map_err(|_| "No se pudo iniciar el motor PDF. Ejecuta bun run tauri:prepare")?;
-    if !result.status.success() {
-        // The helper writes only a controlled error message; never relay document or arbitrary process output.
-        return Err(if options["pdfx"] == true {
-            "No se pudo exportar PDF/X. Comprueba el motor PDF y Ghostscript"
-        } else {
-            "No se pudo componer el PDF con Vivliostyle. Comprueba el motor PDF"
-        }
-        .into());
+    if !result.success() {
+        let message = match result.code() {
+            Some(2) => "No se encontró el navegador PDF. Instala Chromium o configura LIBRIA_PDF_BROWSER con la ruta a Chromium Headless Shell.",
+            Some(3) => "El navegador PDF no admite la impresión. Usa Chromium o configura LIBRIA_PDF_BROWSER con la ruta a Chromium Headless Shell.",
+            Some(4) => "Ghostscript es necesario para exportar PDF/X.",
+            Some(5) => "Ghostscript no pudo convertir el documento a PDF/X.",
+            _ => "No se pudo componer el PDF con Vivliostyle.",
+        };
+        return Err(message.into());
     }
     let metadata = std::fs::metadata(&output).map_err(|e| e.to_string())?;
     if metadata.len() > MAX_BYTES as u64 {

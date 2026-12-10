@@ -189,6 +189,13 @@ bun run build
 bun run tauri:build
 ```
 
+Para exportar PDF en desarrollo, ejecuta `bun run tauri:prepare` para preparar
+Chromium Headless Shell. En Linux también puedes usar Chromium del sistema.
+Si ya tienes un navegador compatible que admite impresión automatizada, puedes
+indicar su ejecutable con `LIBRIA_PDF_BROWSER` al iniciar Libria. Los instaladores
+oficiales y el paquete de Arch preparado con el `PKGBUILD` del repositorio
+incluyen Chromium Headless Shell para exportar PDF sin conexión.
+
 ### Google Drive
 
 - **Cuenta y documentos:** Conexión mediante el navegador del sistema, apertura y guardado de archivos `.libria`, selector de Google Picker y elección de carpeta de destino. Los tokens se conservan en el almacén de credenciales del sistema.

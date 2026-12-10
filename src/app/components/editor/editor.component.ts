@@ -38,7 +38,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ContenteditableDirective } from './contenteditable.directive';
 import { TableContentDirective } from './table-content.directive';
 import { EditorPositionService } from '../../services/editor-position.service';
-import { Block, TocOptions, tocEntries, sortFootnotesByPosition } from '../../models/book.models';
+import { conversationFirstSender } from '../../utils/conversation';
+import { Block, ConversationMessage, TocOptions, tocEntries, sortFootnotesByPosition } from '../../models/book.models';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { NotesChatModalComponent } from '../notes/notes-chat-modal.component';
@@ -545,10 +546,11 @@ export class EditorComponent implements OnDestroy {
     restoreEditorSelectionSurface();
     if (event.button !== 0 || event.detail > 1) return;
     const editor = target.closest('.ed__doc');
-    if (!editor || target.closest('button, input, textarea, select')) return;
+    if (!editor || target.closest('button, input, textarea, select, [data-conversation]')) return;
     const end = editor.querySelector('.ed__end');
-    const lastBlock = end?.previousElementSibling;
-    if (end && lastBlock?.matches('.ed__block-container') &&
+    const blocks = editor.querySelectorAll(':scope > .ed__block-container');
+    const lastBlock = blocks.item(blocks.length - 1);
+    if (end && lastBlock &&
         (end.contains(target) ||
           (target === editor && event.clientY >= lastBlock.getBoundingClientRect().bottom &&
             event.clientY <= end.getBoundingClientRect().bottom))) {
@@ -654,7 +656,9 @@ export class EditorComponent implements OnDestroy {
 
   @HostListener('keydown', ['$event'])
   onEditorKeyDown(event: KeyboardEvent) {
-    if (event.defaultPrevented || this.handleFormattingShortcut(event)) return;
+    if (event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest('[data-conversation]')) ||
+        this.handleFormattingShortcut(event)) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
       selectAllBlocks();
@@ -1058,6 +1062,8 @@ export class EditorComponent implements OnDestroy {
         const chapter = this.store.chapters().find((c) => c.id === chapterId);
         const prevData = chapter?.body[blockIndex - 1];
 
+        if (prevData?.type === 'conversation') return;
+
         if (prevData?.type === 'scene-break' || prevData?.type === 'image') {
           // Delete the non-editable block instead of merging into it
           this._suppressInput = true;
@@ -1110,7 +1116,7 @@ export class EditorComponent implements OnDestroy {
 
         const chapter = this.store.chapters().find((c) => c.id === chapterId);
         const nextData = chapter?.body[blockIndex + 1];
-        if (!nextData) return;
+        if (!nextData || nextData.type === 'conversation') return;
 
         event.preventDefault();
         this.store.saveSnapshot();
@@ -1197,7 +1203,7 @@ export class EditorComponent implements OnDestroy {
     return getEditableBlock(index, this.hostElement.nativeElement);
   }
 
-  private readonly _nonEditableTypes = new Set(['scene-break', 'image', 'page-break']);
+  private readonly _nonEditableTypes = new Set(['scene-break', 'image', 'page-break', 'conversation']);
 
   /** Returns the store index of the nearest editable block before `fromIndex`. */
   private _prevEditableIndex(fromIndex: number): number {
@@ -1251,6 +1257,128 @@ export class EditorComponent implements OnDestroy {
     return this.lastFocusedIndex >= 0
       ? this.lastFocusedIndex
       : this.store.activeChapter()!.body.length - 1;
+  }
+
+  insertConversation() {
+    this._flushPendingInput();
+    this.store.saveSnapshot();
+    const chapterId = this.store.activeChapterId();
+    const index = this._insertIndex() + 1;
+    this.store.insertBlock(chapterId, index - 1, 'conversation');
+    this.focusConversationField(index, '[data-chat-sender]');
+  }
+
+  readonly firstConversationSender = conversationFirstSender;
+
+  removeConversation(chapterId: string, blockIndex: number) {
+    const body = this.store.activeChapter()?.body;
+    if (!body || this.store.activeChapterId() !== chapterId) return;
+    this.store.saveSnapshot();
+    if (body.length === 1) {
+      this.store.replaceBlock(chapterId, blockIndex, { id: body[blockIndex].id, type: 'p', text: '' });
+    } else {
+      this.store.deleteBlock(chapterId, blockIndex);
+    }
+    this.lastFocusedIndex = -1;
+    this.focusedBlockIndex.set(-1);
+    this.afterEditorDelay(() => {
+      const next = this._nextEditableIndex(blockIndex - 1);
+      const previous = this._prevEditableIndex(blockIndex);
+      this._getEditableBlock(next >= 0 ? next : previous)?.focus();
+    }, 16);
+  }
+
+  onConversationKeyDown(chapterId: string, blockIndex: number,
+                        messageIndex: number, event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.altKey ||
+        event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    this.addConversationMessage(chapterId, blockIndex, messageIndex);
+  }
+
+  private conversationAt(chapterId: string, blockIndex: number) {
+    const chapter = this.store.activeChapter();
+    return chapter?.id === chapterId ? chapter.body[blockIndex]?.conversation : undefined;
+  }
+
+  setConversationStyle(chapterId: string, blockIndex: number, value: string) {
+    const chat = this.conversationAt(chapterId, blockIndex);
+    if (!chat || chat.style === value) return;
+    if (value !== 'classic' && value !== 'bubbles') return;
+    this.store.saveSnapshot();
+    this.store.updateConversation(chapterId, blockIndex, { ...chat, style: value });
+  }
+
+  private conversationEditField: EventTarget | null = null;
+
+  focusConversationMessage(blockIndex: number) {
+    this.onFocus(blockIndex);
+    this.conversationEditField = null;
+  }
+
+  updateConversationMessage(chapterId: string, blockIndex: number, messageIndex: number,
+                            field: keyof ConversationMessage, event: Event) {
+    const chat = this.conversationAt(chapterId, blockIndex);
+    if (!chat?.messages[messageIndex]) return;
+    const input = event.target as HTMLInputElement | HTMLTextAreaElement;
+    if (this.conversationEditField !== input) {
+      this.store.saveSnapshot();
+      this.conversationEditField = input;
+    }
+    const value = input.value;
+    const messages = chat.messages.map((message, index) =>
+      index === messageIndex ? { ...message, [field]: value } : message,
+    );
+    this.store.updateConversation(chapterId, blockIndex, { ...chat, messages });
+  }
+
+  addConversationMessage(chapterId: string, blockIndex: number, after: number) {
+    const chat = this.conversationAt(chapterId, blockIndex);
+    if (!chat) return;
+    const participants = [...new Set(chat.messages.map(message => message.sender.trim()).filter(Boolean))];
+    const previous = chat.messages[after]?.sender.trim();
+    const sender = participants.length === 2 ? participants.find(name => name !== previous) ?? '' : '';
+    const messages = [...chat.messages];
+    messages.splice(after + 1, 0, { sender, text: '', time: '' });
+    this.store.saveSnapshot();
+    this.store.updateConversation(chapterId, blockIndex, { ...chat, messages });
+    this.focusConversationField(blockIndex, `[data-message-index="${after + 1}"] [data-chat-${sender ? 'text' : 'sender'}]`);
+  }
+
+  removeConversationMessage(chapterId: string, blockIndex: number, index: number) {
+    const chat = this.conversationAt(chapterId, blockIndex);
+    if (!chat?.messages[index]) return;
+    this.store.saveSnapshot();
+    const messages = chat.messages.length > 1
+      ? chat.messages.filter((_, i) => i !== index)
+      : [{ sender: '', text: '', time: '' }];
+    this.store.updateConversation(chapterId, blockIndex, { ...chat, messages });
+    this.focusConversationField(blockIndex, `[data-message-index="${Math.min(index, messages.length - 1)}"] [data-chat-sender]`);
+  }
+
+  pasteConversation(chapterId: string, blockIndex: number, index: number, event: ClipboardEvent) {
+    const chat = this.conversationAt(chapterId, blockIndex);
+    const current = chat?.messages[index];
+    if (!chat || !current || current.sender || current.text || current.time) return;
+    const lines = event.clipboardData?.getData('text/plain').trim().split(/\r?\n/).filter(line => line.trim()) ?? [];
+    const matches = lines.map(line => /^([^:]{1,80}?)(?:\s+·\s+(\d{1,2}:\d{2}))?:[ \t]+(.+)$/.exec(line));
+    if (matches.length < 2 || !matches.every(match => match && match[1].trim())) return;
+    event.preventDefault();
+    this.store.saveSnapshot();
+    const messages = [...chat.messages];
+    messages.splice(index, 1, ...matches.map(match => ({
+      sender: match![1].trim(), time: match![2] ?? '', text: match![3],
+    })));
+    this.store.updateConversation(chapterId, blockIndex, { ...chat, messages });
+    this.focusConversationField(blockIndex, `[data-message-index="${index + matches.length - 1}"] [data-chat-text]`);
+  }
+
+  private focusConversationField(blockIndex: number, selector: string) {
+    const chapterId = this.store.activeChapterId();
+    this.afterEditorDelay(() => {
+      if (chapterId !== this.store.activeChapterId()) return;
+      document.querySelectorAll('.ed__block-container')[blockIndex]?.querySelector<HTMLElement>(selector)?.focus();
+    }, 16);
   }
 
   insertSceneBreak() {
