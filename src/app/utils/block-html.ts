@@ -1,5 +1,6 @@
 import { Block, Footnote, Chapter, Tweaks, sortFootnotesByPosition } from '../models/book.models';
 import { sceneBreakGlyph, escapeHtml } from './block-maps';
+import { conversationHtml } from './conversation';
 import DOMPurify from 'dompurify';
 import { imageStyle } from './image-sizing';
 
@@ -47,6 +48,8 @@ export function blockToHtml(b: Block, opts: RenderBlockOptions): string {
     }
     case 'p':
       return `<p class="kp-p">${hyph(raw)}</p>`;
+    case 'conversation':
+      return b.conversation ? conversationHtml(b.conversation) : '';
     case 'blockquote':
       return `<blockquote class="kp-quote">${hyph(raw)}</blockquote>`;
     case 'epigraph': {

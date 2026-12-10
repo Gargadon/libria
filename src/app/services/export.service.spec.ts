@@ -141,6 +141,40 @@ describe('export format regression', () => {
     expect(store.isExporting()).toBe(false);
   });
 
+  it('preserves both conversation styles and escaped message text in every export', async () => {
+    store.insertBlock('one', 2, 'conversation');
+    store.insertBlock('two', 0, 'conversation');
+    const messages = [
+      { sender: 'Nora <3', time: '23:48', text: '¿Estás ahí?\nEsto es importante.' },
+      { sender: 'Iván', time: '', text: 'Sí & claro.' },
+    ];
+    store.updateConversation('one', 3, { style: 'classic', messages });
+    store.updateConversation('two', 1, { style: 'bubbles', messages });
+    expect(store.chapters()[0].words).toBeGreaterThan(10);
+
+    await service.exportPdf();
+    const [html] = vi.mocked(window.desktopAPI!.printFromHTML).mock.calls[0];
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    expect(document.querySelectorAll('.kp-chat')).toHaveLength(2);
+    expect(document.querySelector('.kp-chat--bubbles .kp-chat__message--outgoing')?.textContent).toContain('Nora <3 · 23:48');
+    expect(document.querySelector('.kp-chat:not(.kp-chat--bubbles)')?.textContent).toContain('Sí & claro.');
+
+    for (const [exportBook, file, style] of [
+      [() => service.exportEpub(), 'OEBPS/chapters/two.xhtml', 'kp-chat--bubbles'],
+      [() => service.exportDocx(), 'word/document.xml', 'w:shd'],
+      [() => service.exportOdt(), 'content.xml', 'Chat_Outgoing'],
+    ] as const) {
+      await exportBook();
+      const zip = await JSZip.loadAsync(saved.bytes);
+      const content = await zip.file(file)!.async('string');
+      const xml = new DOMParser().parseFromString(content, 'application/xml');
+      expect(xml.querySelector('parsererror')).toBeNull();
+      expect(content).toContain(style);
+      expect(content).toContain('Nora &lt;3 · 23:48');
+      expect(content).toContain('Sí &amp; claro.');
+    }
+  });
+
   it('sends the composed HTML and options to the native PDF engine', async () => {
     await service.exportPdf();
     expect(window.desktopAPI!.printFromHTML).toHaveBeenCalledWith(

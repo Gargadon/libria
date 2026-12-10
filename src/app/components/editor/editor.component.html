@@ -84,6 +84,10 @@
           <span class="material-symbols-outlined">format_underlined</span>
         </button>
         <span class="ed__tsep"></span>
+        <button type="button" class="ed__t" (click)="insertConversation()"
+          [attr.title]="'editor.chat.title' | translate" [attr.aria-label]="'editor.chat.title' | translate">
+          <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+        </button>
         <button
           class="ed__t ed__t--wide"
           [attr.title]="('editor.sceneBreak' | translate) + ' (' + shortcutModifier + '+Shift+Enter)'"
@@ -268,6 +272,7 @@
                   >
                     <span class="material-symbols-outlined">chat_bubble</span>
                   </button>
+                  @if (b.type !== 'conversation') {
                   <select (change)="onTypeChange(chapter.id, $index, $event)" [value]="b.type">
                     <option value="p">{{ 'editor.blockParagraph' | translate }}</option>
                     <option value="first-p">{{ 'editor.blockFirstP' | translate }}</option>
@@ -292,6 +297,7 @@
                     <option value="blockquote">{{ 'editor.blockQuote' | translate }}</option>
                     <option value="image">{{ 'editor.blockImage' | translate }}</option>
                   </select>
+                  }
                 </div>
                 @switch (b.type) {
                   @case ('halftitle') {
@@ -577,6 +583,61 @@
                       (keydown)="onKeyDown(chapter.id, $index, $event)"
                       (paste)="onPaste(chapter.id, $index, $event)"
                     ></blockquote>
+                  }
+                  @case ('conversation') {
+                    @if (b.conversation; as chat) {
+                      @let blockIndex = $index;
+                      <section class="ed-chat" data-conversation data-editor-control contenteditable="false"
+                        [class.ed-chat--bubbles]="chat.style === 'bubbles'"
+                        [attr.aria-label]="'editor.chat.title' | translate">
+                        <div class="ed-chat__header">
+                          <label>
+                            <span>{{ 'editor.chat.title' | translate }}</span>
+                            <select [value]="chat.style" [attr.aria-label]="'editor.chat.style' | translate"
+                              (change)="setConversationStyle(chapter.id, blockIndex, $any($event.target).value)">
+                              <option value="classic">{{ 'editor.chat.classic' | translate }}</option>
+                              <option value="bubbles">{{ 'editor.chat.bubbles' | translate }}</option>
+                            </select>
+                          </label>
+                          <button type="button" [attr.title]="'editor.chat.remove' | translate"
+                            [attr.aria-label]="'editor.chat.remove' | translate"
+                            (click)="removeConversation(chapter.id, blockIndex)">
+                            <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                          </button>
+                        </div>
+                        @for (message of chat.messages; track $index; let messageIndex = $index) {
+                          <div class="ed-chat__message" [attr.data-message-index]="messageIndex"
+                            [class.ed-chat__message--outgoing]="message.sender.trim() && message.sender.trim() === firstConversationSender(chat)">
+                            <div class="ed-chat__meta">
+                              <input data-chat-sender type="text" [value]="message.sender"
+                                [placeholder]="'editor.chat.sender' | translate" [attr.aria-label]="'editor.chat.sender' | translate"
+                                (focus)="focusConversationMessage(blockIndex)"
+                                (input)="updateConversationMessage(chapter.id, blockIndex, messageIndex, 'sender', $event)" />
+                              <input type="text" [value]="message.time"
+                                [placeholder]="'editor.chat.time' | translate" [attr.aria-label]="'editor.chat.time' | translate"
+                                (focus)="focusConversationMessage(blockIndex)"
+                                (input)="updateConversationMessage(chapter.id, blockIndex, messageIndex, 'time', $event)" />
+                              <button type="button" [attr.title]="'editor.chat.removeMessage' | translate"
+                                [attr.aria-label]="'editor.chat.removeMessage' | translate"
+                                (click)="removeConversationMessage(chapter.id, blockIndex, messageIndex)">
+                                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                              </button>
+                            </div>
+                            <textarea data-chat-text rows="2" [value]="message.text" [attr.lang]="store.domLang()"
+                              [placeholder]="'editor.chat.message' | translate" [attr.aria-label]="'editor.chat.message' | translate"
+                              (focus)="focusConversationMessage(blockIndex)"
+                              (input)="updateConversationMessage(chapter.id, blockIndex, messageIndex, 'text', $event)"
+                              (keydown)="onConversationKeyDown(chapter.id, blockIndex, messageIndex, $event)"
+                              (paste)="pasteConversation(chapter.id, blockIndex, messageIndex, $event)"></textarea>
+                          </div>
+                        }
+                        <button type="button" class="ed-chat__add"
+                          (click)="addConversationMessage(chapter.id, blockIndex, chat.messages.length - 1)">
+                          <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                          {{ 'editor.chat.addMessage' | translate }}
+                        </button>
+                      </section>
+                    }
                   }
                   @case ('scene-break') {
                     <div class="bk-break">{{ sceneBreakGlyph(store.tweaks.sceneBreakType()) }}</div>

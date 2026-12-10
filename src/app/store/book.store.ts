@@ -165,7 +165,9 @@ function calculateWords(body: Chapter['body']): number {
   const total = body.reduce((sum, b) => {
     const cached = blockWordCounts.get(b);
     if (cached && cached.text === b.text) return sum + cached.count;
-    const text = (b.text || '').trim();
+    const text = (b.type === 'conversation'
+      ? b.conversation?.messages.map(message => message.text).join(' ') ?? ''
+      : b.text ?? '').trim();
     const count = text ? text.split(/\s+/).length : 0;
     blockWordCounts.set(b, { text: b.text, count });
     return sum + count;
@@ -908,13 +910,33 @@ export const BookStore = signalStore(
           if (c.id !== chapterId) return c;
           const newBody = [
             ...c.body.slice(0, afterIndex + 1),
-            { id: createId('blk'), type, text, ...(html ? { html } : {}) },
-            ...c.body.slice(afterIndex + 1)
+            { id: createId('blk'), type, text, ...(html ? { html } : {}),
+              ...(type === 'conversation' ? {
+                conversation: { style: 'classic' as const, messages: [{ sender: '', text: '', time: '' }] },
+              } : {}),
+            },
+            ...c.body.slice(afterIndex + 1),
+            ...(type === 'conversation' && afterIndex === c.body.length - 1
+              ? [{ id: createId('blk'), type: 'p', text: '' }]
+              : []),
           ];
           const words = calculateWords(newBody);
           return { ...c, body: newBody, words, readMin: calculateReadMin(words) };
         }),
         isDirty: true
+      }));
+    },
+    updateConversation(chapterId: string, blockIndex: number, conversation: NonNullable<Block['conversation']>) {
+      patchState(store, (state) => ({
+        chapters: state.chapters.map(chapter => {
+          if (chapter.id !== chapterId || chapter.body[blockIndex]?.type !== 'conversation') return chapter;
+          const body = chapter.body.map((block, index) =>
+            index === blockIndex ? { ...block, conversation } : block,
+          );
+          const words = calculateWords(body);
+          return { ...chapter, body, words, readMin: calculateReadMin(words) };
+        }),
+        isDirty: true,
       }));
     },
     splitBlock(chapterId: string, blockIndex: number, cursorPosition: number) {

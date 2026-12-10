@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { HyphenService } from '../hyphen.service';
 
 import { chapterHeadingImageCss, resolveChapterHeadingImage } from '../../utils/chapter-heading-image';
+import { conversationCss } from '../../utils/conversation';
 import { blockToHtml, chapterFootnotesHtml } from '../../utils/block-html';
 import { pageSizeCss, sceneBreakGlyph } from '../../utils/block-maps';
 
@@ -387,7 +388,7 @@ ${
   color: #5a554d;
   font-style: italic;
 }
-.kp-epigraph {
+${chapters.some(chapter => chapter.body.some((block: { type: string }) => block.type === 'conversation')) ? conversationCss : ''}.kp-epigraph {
   text-align: center;
   margin: 1.2em 0;
   break-inside: avoid;

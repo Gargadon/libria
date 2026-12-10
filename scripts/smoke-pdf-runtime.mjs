@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -6,6 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtime = path.resolve(process.argv[2] || path.join(root, 'build/tauri-resources'));
+// Verify the bundled browser even on builders with a compatible system browser.
+const { executable } = JSON.parse(readFileSync(path.join(runtime, 'browser.json'), 'utf8'));
+const browser = path.resolve(runtime, executable);
+const relativeBrowser = path.relative(runtime, browser);
+if (path.isAbsolute(executable) || !relativeBrowser.startsWith(`browsers${path.sep}`)) {
+  throw new Error('El manifiesto PDF debe apuntar a un navegador empaquetado.');
+}
+accessSync(browser, constants.X_OK);
+const env = { ...process.env };
+delete env.LIBRIA_PDF_BROWSER;
+
 const scratch = path.join(root, 'tmp');
 mkdirSync(scratch, { recursive: true });
 const directory = mkdtempSync(path.join(scratch, 'pdf-runtime-check-'));
@@ -30,7 +41,7 @@ try {
   writeFileSync(options, JSON.stringify({ pageSize: { width: 5, height: 8 }, title: 'Libria', author: 'Autora de prueba' }));
   const result = spawnSync(path.join(runtime, process.platform === 'win32' ? 'node.exe' : 'node'), [
     path.join(runtime, 'pdf/pdf-export.mjs'), input, output, options, runtime,
-  ], { stdio: 'inherit', windowsHide: true, timeout: 180_000 });
+  ], { env, stdio: 'inherit', windowsHide: true, timeout: 180_000 });
   if (result.error) throw result.error;
   if (result.status !== 0 || readFileSync(output).subarray(0, 5).toString() !== '%PDF-') {
     throw new Error('El runtime empaquetado no pudo generar un PDF válido');

@@ -4,6 +4,17 @@ export type ChapterStatus = 'ok' | 'draft' | 'outline' | 'front' | 'back';
 /** Versión del esquema del archivo, independiente de la versión de la aplicación. */
 export const LIBRIA_SCHEMA_VERSION = 2;
 
+export interface ConversationMessage {
+  sender: string;
+  text: string;
+  time: string;
+}
+
+export interface Conversation {
+  style: 'classic' | 'bubbles';
+  messages: ConversationMessage[];
+}
+
 export interface Block {
   /** Ancla estable: sobrevive a la inserción de bloques anteriores. */
   id?: string;
@@ -15,6 +26,7 @@ export interface Block {
   width?: number;
   height?: number;
   caption?: string;
+  conversation?: Conversation;
   attribution?: string; // for epigraph: —Author, Work
   rotation?: number; // 0 | 90 | 180 | 270
   flipH?: boolean;

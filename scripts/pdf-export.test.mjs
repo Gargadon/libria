@@ -23,6 +23,20 @@ test('passes the selected browser and exact page size to Vivliostyle', async () 
   assert.equal(options.title, 'Libro');
 });
 
+test('reports a browser without PDF printing support separately from composition failures', async () => {
+  const options = { pageSize: { width: 5, height: 8 } };
+  const findBrowser = () => '/browser';
+  const unavailable = new Error('Protocol error (Page.printToPDF): Printing is not available');
+  await assert.rejects(exportPdf('in', 'out', options, '.', {
+    findBrowser, build: async () => { throw unavailable; },
+  }), { exitCode: 3 });
+
+  const unrelated = new Error('Other error');
+  await assert.rejects(exportPdf('in', 'out', options, '.', {
+    findBrowser, build: async () => { throw unrelated; },
+  }), error => error === unrelated);
+});
+
 test('PDF/X conversion errors fail instead of returning a normal PDF', async () => {
   await assert.rejects(exportPdf('in', 'out', { pageSize: { width: 5, height: 8 }, pdfx: true }, '.', {
     findBrowser: () => '/browser', findGhostscript: () => '/gs', build: async () => {},

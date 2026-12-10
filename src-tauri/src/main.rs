@@ -202,6 +202,14 @@ fn main() {
         }
         return;
     }
+    // GTK reads this setting on first use. Let Plasma provide its native file chooser.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GTK_USE_PORTAL").is_none()
+        && std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|desktop| desktop.split(':').any(|name| name.eq_ignore_ascii_case("KDE")))
+    {
+        std::env::set_var("GTK_USE_PORTAL", "1");
+    }
     tauri::Builder::default()
         .manage(speech::Speech::default())
         .manage(updates::Updates::default())
