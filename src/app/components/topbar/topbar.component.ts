@@ -498,6 +498,7 @@ export class TopbarComponent {
   ] as const;
 
   readonly toolPanels = [
+    { id: 'notebook', label: 'nb.book', icon: 'auto_stories' },
     { id: 'worldbuilding', label: 'topbar.worldbuilding', icon: 'badge' },
     { id: 'dictionary', label: 'sidebar.dictionary', icon: 'dictionary' },
     { id: 'productivity', label: 'topbar.productivity', icon: 'bar_chart' },

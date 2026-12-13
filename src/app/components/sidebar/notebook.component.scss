@@ -1,0 +1,127 @@
+.timeline {
+  position: relative;
+  padding: 12px 8px 12px 18px;
+  border-left: 1px solid var(--rule);
+  margin-left: 5px;
+  width: calc(100% - 5px);
+  small {
+    margin-top: 0;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    top: 16px;
+    left: -4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+}
+:host {
+  display: block;
+  flex: none;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font: 600 22px var(--display);
+  margin: 10px 0 15px;
+}
+h3 {
+  font-size: 13px;
+  margin: 20px 0 4px;
+}
+nav,
+.scene {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+nav {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+button,
+select,
+input:not([type='checkbox']),
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 7px;
+  max-width: 100%;
+}
+input:not([type='checkbox']),
+textarea,
+select,
+.primary {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 5px 0 12px;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:hover,
+button[aria-pressed='true'],
+button.primary {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.back,
+.row {
+  border: 0;
+  text-align: left;
+  padding: 8px 0;
+  color: var(--ink-soft);
+}
+.row {
+  display: block;
+  width: 100%;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  color: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+small,
+label,
+summary {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 12px;
+  margin: 6px 0;
+}
+p,
+blockquote {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+blockquote {
+  margin: 10px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  font: 18px var(--serif);
+}
+img {
+  max-width: 100%;
+  display: block;
+}

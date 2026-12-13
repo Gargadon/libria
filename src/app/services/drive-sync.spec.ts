@@ -12,7 +12,7 @@ describe('Drive synchronization', () => {
     const title = signal('Original');
     let dirty = true;
     const store = { book: () => ({ title: title() }), tweaks: () => ({}), activeChapterId: () => null,
-      chapters: () => [], notes: () => [], writingGoals: () => ({}), characters: () => [], locations: () => [],
+      notebook: () => [], chapters: () => [], notes: () => [], writingGoals: () => ({}), characters: () => [], locations: () => [],
       documentRevision: () => 0, modifiedAt: () => '', modifiedBy: () => '', setDocumentStamp: vi.fn(),
       personalConfig: () => ({ userName: 'writer' }), review: () => null,
       markAsSaved: vi.fn(() => { dirty = false; }), setIsSaving: vi.fn(), closeDocument: vi.fn(),

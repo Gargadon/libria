@@ -4,6 +4,7 @@
   </button>
 
   @switch (store.ui.activeNav()) {
+    @case ('notebook') { <app-notebook /> }
     <!-- MANUSCRIPT VIEW -->
     @case ('manuscript') {
       <div class="sb__head">
@@ -20,6 +21,7 @@
         <button class="sb__btn-link" (click)="store.setNav('outline')">
           {{ 'planning.outline' | translate }}
         </button>
+        <button class="sb__btn-link" (click)="store.setNav('notebook')">{{ 'nb.book' | translate }}</button>
         <div class="sb__stats">
           <div class="sb__stat">
             <div class="sb__statN">{{ store.totalWords().toLocaleString(currentLang()) }}</div>

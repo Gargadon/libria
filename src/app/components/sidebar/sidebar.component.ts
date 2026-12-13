@@ -1,3 +1,4 @@
+import { NotebookComponent } from './notebook.component';
 import { SidebarFontsState } from './panels/sidebar-fonts.state';
 import { SidebarDictionaryPanelComponent, SidebarDictionaryState } from './panels/dictionary-panel.component';
 import { SidebarStylesPanelComponent, SidebarStylesState } from './panels/styles-panel.component';
@@ -38,6 +39,7 @@ import { ConfirmModalComponent } from '../modals/confirm-modal.component';
     TranslateModule,
     InputModalComponent,
     ConfirmModalComponent,
+    NotebookComponent,
     SidebarStylesPanelComponent,
     SidebarMetadataPanelComponent,
     SidebarProductivityPanelComponent,

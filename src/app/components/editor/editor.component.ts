@@ -1,4 +1,8 @@
 import { resolveChapterHeadingImage } from '../../utils/chapter-heading-image';
+import { NotebookService } from '../../services/notebook.service';
+import { textRange } from '../../utils/notebook-text';
+import { mentionOffset } from '../../models/notebook';
+import { sanitizeRichHtml } from '../../utils/block-html';
 import { DictationService } from './dictation.service';
 import {
   contenteditableOf,
@@ -90,6 +94,7 @@ export class EditorComponent implements OnDestroy {
       this.stopDragSelection();
       this._suppressInput = false;
       this.selectionToolbar.set(null);
+      this.hoverMention.set(null);
     });
   });
 
@@ -191,6 +196,92 @@ export class EditorComponent implements OnDestroy {
     return chapter && resolveChapterHeadingImage(this.store.book(), chapter, this.assetService.assets());
   });
   readonly translate = inject(TranslateService);
+  readonly notebook = inject(NotebookService);
+
+  captureSelection(kind: 'mention' | 'scrap') {
+    this._flushPendingInput();
+    const range = this._savedSelection;
+    const chapter = this.store.activeChapter();
+    if (!range || !chapter) return;
+    const containers = Array.from(this.hostElement.nativeElement.querySelectorAll('.ed__block-container'));
+    const first = containers.findIndex(el => el.contains(range.startContainer));
+    const last = containers.findIndex(el => el.contains(range.endContainer));
+    const start = this._getEditableBlock(first);
+    if (!start?.contains(range.startContainer) || !this._getEditableBlock(last)?.contains(range.endContainer)
+        || (first !== last && kind === 'mention')) {
+      window.alert(this.translate.instant('nb.select'));
+      return;
+    }
+    const prefix = document.createRange();
+    prefix.selectNodeContents(start);
+    prefix.setEnd(range.startContainer, range.startOffset);
+    const parts: {text:string;html:string}[] = [];
+    for (let i=first; i<=last; i++) {
+      const el = this._getEditableBlock(i);
+      if (!el) continue;
+      const slice = document.createRange();
+      slice.selectNodeContents(el);
+      if (i === first) slice.setStart(range.startContainer,range.startOffset);
+      if (i === last) slice.setEnd(range.endContainer,range.endOffset);
+      const box = document.createElement('div');
+      box.append(slice.cloneContents());
+      if (kind === 'scrap') box.querySelectorAll('[data-fn]').forEach(node => node.remove());
+      parts.push({text:box.textContent ?? '',html:sanitizeRichHtml(box.innerHTML)});
+    }
+    const text = parts.map(p=>p.text).join('\n');
+    if (!text.trim()) return;
+    this.notebook.add(kind, {
+      chapterId:chapter.id, blockId:chapter.body[first].id, text,
+      ...(kind==='scrap'?{parts,title:text.trim().slice(0,48)}:{offset:prefix.toString().length}),
+    });
+    this.selectionToolbar.set(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
+  private selectMention(el:HTMLElement, id:string) {
+    const entry=this.store.notebook().find(e=>e.id===id);
+    if (!entry) return;
+    const from = mentionOffset(el.textContent ?? '', entry);
+    const range = textRange(el, from, entry.text.length);
+    if (range) {
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    }
+  }
+
+  readonly hoverMention = signal<{ id:string; name:string; content:string; x:number; y:number } | null>(null);
+  private readonly mentionsByBlock = computed(() => {
+    const map = new Map<string, import('../../models/notebook').Entry[]>();
+    for (const e of this.store.notebook()) {
+      if (e.kind !== 'mention' || !e.blockId || !e.entityId) continue;
+      if (!map.has(e.blockId)) map.set(e.blockId, []);
+      map.get(e.blockId)!.push(e);
+    }
+    return map;
+  });
+
+  inspectMention(event: MouseEvent) {
+    if (!this.mentionsByBlock().size || event.buttons) { this.hoverMention.set(null); return; }
+    const current = this.hoverMention();
+    if (current && Math.abs(current.x - event.clientX) < 5 && Math.abs(current.y - event.clientY) < 5) return;
+    this.hoverMention.set(null);
+    const el = (event.target as Element).closest<HTMLElement>('[contenteditable=true]');
+    const container = el?.closest('.ed__block-container');
+    if (!el || !container) return;
+    const index = Array.from(this.hostElement.nativeElement.querySelectorAll('.ed__block-container')).indexOf(container);
+    const id = this.store.activeChapter()?.body[index]?.id;
+    const mentions = id && this.mentionsByBlock().get(id);
+    if (!mentions) return;
+    for (const entry of mentions) {
+      const range = textRange(el, mentionOffset(el.textContent ?? '', entry), entry.text.length);
+      if (!range || !Array.from(range.getClientRects()).some(r =>
+        r.left <= event.clientX && r.right >= event.clientX && r.top <= event.clientY && r.bottom >= event.clientY)) continue;
+      const sheet = [...this.store.characters(), ...this.store.locations()].find(s => s.id === entry.entityId);
+      if (sheet) this.hoverMention.set({id:entry.id, name:sheet.name, content:sheet.content.slice(0,180),
+        x:event.clientX, y:event.clientY});
+      return;
+    }
+  }
 
   private readonly _focusBlockWatch = effect(() => {
     const blockIndex = this.store.ui.focusBlockIndex();
@@ -202,6 +293,9 @@ export class EditorComponent implements OnDestroy {
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         el.focus();
+        const mention = this.notebook.focusMention();
+        if (mention) this.selectMention(el, mention);
+        this.notebook.focusMention.set('');
         this.lastFocusedIndex = blockIndex;
         this.focusedBlockIndex.set(blockIndex);
       }
@@ -337,7 +431,7 @@ export class EditorComponent implements OnDestroy {
 
     this._savedSelection = range.cloneRange();
     const rect = range.getBoundingClientRect();
-    const toolbarWidth = 184;
+    const toolbarWidth = 210;
     const left = Math.max(
       8,
       Math.min(window.innerWidth - toolbarWidth - 8, rect.left + rect.width / 2 - toolbarWidth / 2),
@@ -541,6 +635,8 @@ export class EditorComponent implements OnDestroy {
   @HostListener('document:mousedown', ['$event'])
   onEditorMouseDown(event: MouseEvent) {
     const target = event.target as HTMLElement;
+    this.hoverMention.set(null);
+    if (target.closest('app-notebook')) this._flushPendingInput();
     if (target.closest('.ed__selection-toolbar')) return;
     this.stopDragSelection();
     restoreEditorSelectionSurface();

@@ -7,8 +7,25 @@ import { AssetService } from '../services/asset.service';
 import { CustomThemesService } from '../services/custom-themes.service';
 import { environment } from '../../environments/environment';
 import { migrateLibriaDocument, validateLibriaDocument, withBlockIds } from '../utils/document-validator';
+import { Entry } from '../models/notebook';
 import { createId } from '../utils/ids';
 import { localWritingDate } from '../utils/writing-date';
+
+interface ManuscriptSnapshot {
+  chapters: Chapter[];
+  notes: Note[];
+  mentions?: Entry[];
+}
+
+// Restore only text anchors affected by a rename. Keep later notebook edits intact.
+function restoreMentions(entries: Entry[], snapshot: ManuscriptSnapshot) {
+  if (!snapshot.mentions) return entries;
+  const saved = new Map(snapshot.mentions.map(e => [e.id,e]));
+  return entries.map(e => {
+    const old = saved.get(e.id);
+    return old ? { ...e, text: old.text, offset: old.offset } : e;
+  });
+}
 
 export interface BookState {
   documentSession: number;
@@ -21,8 +38,8 @@ export interface BookState {
   notes: Note[];
   activeChapterId: string;
   tweaks: Tweaks;
-  past: { chapters: Chapter[], notes: Note[] }[];
-  future: { chapters: Chapter[], notes: Note[] }[];
+  past: ManuscriptSnapshot[];
+  future: ManuscriptSnapshot[];
   isDirty: boolean;
   ui: {
     showStyles: boolean;
@@ -30,7 +47,7 @@ export interface BookState {
     sidebarOpen: boolean;
     previewOpen: boolean;
     zenMode: boolean;
-    activeNav: 'manuscript' | 'styles' | 'layout' | 'export' | 'metadata' | 'search' | 'outline' | 'dictionary' | 'attachments' | 'productivity' | 'worldbuilding';
+    activeNav: 'manuscript' | 'styles' | 'layout' | 'export' | 'metadata' | 'search' | 'outline' | 'dictionary' | 'attachments' | 'productivity' | 'worldbuilding' | 'notebook';
     focusBlockIndex: number | null;
   };
   exportPrefs: {
@@ -51,6 +68,7 @@ export interface BookState {
   // Measured start pages from the print preview DOM (1-indexed); empty until preview is opened
   printPageMap: Record<string, number>;
   customThemes: BookTheme[];
+  notebook: Entry[];
   characters: CharacterSheet[];
   locations: LocationSheet[];
   /** Ronda de revisión abierta y estado aceptado de referencia. */
@@ -66,6 +84,7 @@ const initialState: BookState = {
   chapters: [],
   notes: [],
   activeChapterId: '',
+  notebook: [],
   characters: [],
   locations: [],
   review: null,
@@ -119,7 +138,7 @@ const initialState: BookState = {
     sidebarOpen: true,
     previewOpen: true,
     zenMode: false,
-    activeNav: 'manuscript' as 'manuscript' | 'styles' | 'layout' | 'metadata' | 'export' | 'search' | 'outline' | 'dictionary' | 'attachments' | 'productivity' | 'worldbuilding',
+    activeNav: 'manuscript' as 'manuscript' | 'styles' | 'layout' | 'metadata' | 'export' | 'search' | 'outline' | 'dictionary' | 'attachments' | 'productivity' | 'worldbuilding' | 'notebook',
     focusBlockIndex: null,
   },
   exportPrefs: {
@@ -269,15 +288,16 @@ export const BookStore = signalStore(
   })),
   withMethods((store) => ({
     markAsDirty() { patchState(store, { isDirty: true }); },
-    saveSnapshot() {
+    saveSnapshot(mentions?: Entry[]) {
       patchState(store, (state) => {
         const last = state.past[state.past.length - 1];
         // Skip if state is identical to last snapshot (same references)
-        if (last && last.chapters === state.chapters && last.notes === state.notes) {
+        if (!mentions && last && last.chapters === state.chapters && last.notes === state.notes) {
           return state;
         }
         return {
           past: [...state.past.slice(-19), {
+            mentions,
             chapters: state.chapters,
             notes: state.notes
           }],
@@ -291,10 +311,12 @@ export const BookStore = signalStore(
         const previous = state.past[state.past.length - 1];
         const newPast = state.past.slice(0, state.past.length - 1);
         return {
+          notebook: restoreMentions(state.notebook, previous),
           chapters: previous.chapters,
           notes: previous.notes,
           past: newPast,
-          future: [{ 
+          future: [{
+            mentions: previous.mentions && state.notebook.filter(e => previous.mentions!.some(m => m.id === e.id)),
             chapters: state.chapters, 
             notes: state.notes 
           }, ...state.future],
@@ -308,9 +330,11 @@ export const BookStore = signalStore(
         const next = state.future[0];
         const newFuture = state.future.slice(1);
         return {
+          notebook: restoreMentions(state.notebook, next),
           chapters: next.chapters,
           notes: next.notes,
-          past: [...state.past, { 
+          past: [...state.past, {
+            mentions: next.mentions && state.notebook.filter(e => next.mentions!.some(m => m.id === e.id)),
             chapters: state.chapters, 
             notes: state.notes 
           }],
@@ -336,6 +360,7 @@ export const BookStore = signalStore(
         book: migrated.metadata,
         chapters: migrated.chapters,
         notes: migrated.notes || [],
+        notebook: migrated.notebook ?? [],
         characters: migrated.characters || [],
         locations: migrated.locations || [],
         review: migrated.review ?? null,
@@ -399,6 +424,7 @@ export const BookStore = signalStore(
         book: newBook,
         chapters,
         notes: [],
+        notebook: [],
         characters: [],
         locations: [],
         activeChapterId: chapters[0].id,
@@ -580,6 +606,7 @@ export const BookStore = signalStore(
         documentRevision: 0,
         modifiedAt: '',
         modifiedBy: '',
+        notebook: [],
         book: null,
         chapters: [],
         notes: [],
@@ -642,6 +669,38 @@ export const BookStore = signalStore(
     },
     endReview() {
       patchState(store, { review: null, isDirty: true });
+    },
+    setNotebook(entries: Entry[]) {
+      patchState(store, { notebook: entries, isDirty: true });
+    },
+    focusNotebookBlock(chapterId: string, index: number) {
+      patchState(store, { activeChapterId: chapterId, ui: { ...store.ui(), focusBlockIndex: index } });
+    },
+    // Remap positional annotations by stable block identity, including across chapters.
+    applyNotebookBodies(bodies: Map<string, Block[]>) {
+      const targets = new Map<string, {chapterId: string; blockIndex: number}>();
+      const chapters = store.chapters().map(c => {
+        const body = bodies.get(c.id);
+        if (!body) return c;
+        body.forEach((b, blockIndex) => {
+          if (b.id) targets.set(b.id, {chapterId:c.id, blockIndex});
+        });
+        const words = calculateWords(body);
+        return { ...c, body, words, readMin: calculateReadMin(words), footnotes: [] as Footnote[] };
+      });
+      const target = (chapterId: string, i: number) => {
+        const id = store.chapters().find(c => c.id === chapterId)?.body[i]?.id;
+        return id ? targets.get(id) : undefined;
+      };
+      for (const c of store.chapters()) {
+        if (!bodies.has(c.id)) continue;
+        for (const fn of c.footnotes ?? []) {
+          const dest = target(c.id, fn.blockIndex) ?? {chapterId:c.id,blockIndex:fn.blockIndex};
+          chapters.find(ch => ch.id === dest.chapterId)!.footnotes!.push({...fn,blockIndex:dest.blockIndex});
+        }
+      }
+      const notes = store.notes().map(n => ({...n, ...target(n.chapterId,n.blockIndex)}));
+      patchState(store,{chapters,notes,isDirty:true});
     },
     setChapters(chapters: Chapter[]) {
       patchState(store, { chapters, isDirty: true });

@@ -256,6 +256,7 @@ export interface CharacterSheet {
 export interface LocationSheet extends CharacterSheet {}
 
 export interface LibriaDocument {
+  notebook?: import('./notebook').Entry[];
   libriaVersion: string;
   /** Esquema del formato; 1 en documentos anteriores a la identidad de bloques. */
   schemaVersion?: number;

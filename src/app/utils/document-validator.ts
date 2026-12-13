@@ -1,4 +1,5 @@
 import { ConversationMessage, LIBRIA_SCHEMA_VERSION, LibriaDocument } from '../models/book.models';
+import { validateNotebook } from '../models/notebook';
 import { createId } from './ids';
 
 /**
@@ -163,6 +164,7 @@ export function validateLibriaDocument(doc: any): doc is LibriaDocument {
     }
   }
 
+  validateNotebook(doc.notebook);
   const goals = doc.writingGoals;
   if (goals?.dailyTargetWords !== undefined &&
       (!Number.isSafeInteger(goals.dailyTargetWords) || goals.dailyTargetWords < 0)) {

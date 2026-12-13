@@ -223,6 +223,7 @@ export class FileService {
       notes: this.store.notes(),
       assets,
       writingGoals: this.store.writingGoals(),
+      notebook: this.store.notebook(),
       characters: this.store.characters(),
       locations: this.store.locations(),
       review: this.store.review()

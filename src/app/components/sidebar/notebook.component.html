@@ -1,0 +1,273 @@
+<button class="back" (click)="store.setNav('manuscript')">
+  ← {{ 'planning.backToManuscript' | translate }}
+</button>
+<h2>{{ 'nb.book' | translate }}</h2>
+<nav>
+  @for (page of pages; track page) {
+    <button [attr.aria-pressed]="nb.page() === page" (click)="switch(page)">
+      {{ 'nb.' + page | translate }}
+    </button>
+  }
+</nav>
+@if (selected(); as e) {
+  <button class="back" (click)="switch(nb.page())">← {{ 'nb.' + nb.page() | translate }}</button>
+  @if (e.kind === 'mention') {
+    <blockquote>{{ e.text }}</blockquote>
+    <label
+      >{{ 'topbar.worldbuilding' | translate }}
+      <select [ngModel]="e.entityId || ''" (ngModelChange)="patch(e, { entityId: $event })">
+        <option value="">—</option>
+        <optgroup [label]="'sidebar.characters' | translate">
+          @for (s of store.characters(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </optgroup>
+        <optgroup [label]="'sidebar.locations' | translate">
+          @for (s of store.locations(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </optgroup>
+      </select></label
+    >
+    @if (sheet(e.entityId); as sheet) {
+      <p>{{ sheet.content }}</p>
+      <strong>{{ 'nb.mention' | translate }} · {{ mentions().length }}</strong>
+      <p>{{ aliases() }}</p>
+      <label
+        >{{ 'nb.replace' | translate
+        }}<input
+          [ngModel]="replacement()"
+          (ngModelChange)="replacement.set($event)"
+          [placeholder]="e.text"
+      /></label>
+      <button [disabled]="!replacement().trim()" (click)="rename(e, replacement())">
+        {{ 'nb.replace' | translate }}
+      </button>
+      @for (m of mentions(); track m.id) {
+        <button class="row" (click)="jump(m)">
+          {{ anchor(m)?.chapter?.title }} · {{ m.text }} {{ linked(m) ? '' : '⚠' }}
+        </button>
+      }
+    } @else {
+      <button
+        (click)="store.addCharacter(e.text); patch(e, { entityId: store.characters().at(-1)?.id })"
+      >
+        + {{ 'sidebar.characters' | translate }}
+      </button>
+      <button
+        (click)="store.addLocation(e.text); patch(e, { entityId: store.locations().at(-1)?.id })"
+      >
+        + {{ 'sidebar.locations' | translate }}
+      </button>
+    }
+  } @else {
+    <label
+      >{{ 'nb.title' | translate
+      }}<input [ngModel]="e.title" (ngModelChange)="patch(e, { title: $event })"
+    /></label>
+    @if (e.kind === 'event' || e.kind === 'scene') {
+      <label
+        >{{ 'nb.date' | translate
+        }}<input type="date" [ngModel]="e.date" (ngModelChange)="patch(e, { date: $event })"
+      /></label>
+      <label
+        >{{ 'sidebar.locations' | translate
+        }}<select [ngModel]="e.place || ''" (ngModelChange)="patch(e, { place: $event })">
+          <option value="">—</option>
+          @for (l of store.locations(); track l.id) {
+            <option [value]="l.id">{{ l.name }}</option>
+          }
+        </select></label
+      >
+      @if (store.characters().length) {
+        <details>
+          <summary>{{ 'sidebar.characters' | translate }} · {{ e.cast?.length || 0 }}</summary>
+          @for (c of store.characters(); track c.id) {
+            <label
+              ><input
+                type="checkbox"
+                [checked]="e.cast?.includes(c.id)"
+                (change)="toggle(e, c.id, $any($event.target).checked)"
+              />
+              {{ c.name }}</label
+            >
+          }
+        </details>
+      }
+    }
+    @if (e.kind === 'event' && store.characters().length) {
+      <label
+        >{{ 'nb.death' | translate }}
+        <select [ngModel]="e.deathOf || ''" (ngModelChange)="patch(e, { deathOf: $event })">
+          <option value="">—</option>
+          @for (c of store.characters(); track c.id) {
+            <option [value]="c.id">{{ c.name }}</option>
+          }
+        </select>
+      </label>
+    }
+    @if (conflicts(e); as name) {
+      <p>⚠ {{ 'nb.after' | translate }} {{ name }}</p>
+    }
+    @if (e.kind === 'scene') {
+      <label
+        >{{ 'nb.pov' | translate
+        }}<input [ngModel]="e.pov" (ngModelChange)="patch(e, { pov: $event })"
+      /></label>
+      <label
+        >{{ 'sidebar.chapterStatus' | translate
+        }}<select [ngModel]="e.status || 'Draft'" (ngModelChange)="patch(e, { status: $event })">
+          @for (status of ['Outline', 'Draft', 'Ok']; track status) {
+            <option [value]="status">{{ 'sidebar.status' + status | translate }}</option>
+          }
+        </select></label
+      >
+    } @else {
+      <label
+        >{{ 'planning.linkChapter' | translate
+        }}<select
+          [ngModel]="e.chapterId || ''"
+          (ngModelChange)="patch(e, { chapterId: $event, blockId: undefined })"
+        >
+          <option value="">—</option>
+          @for (c of store.chapters(); track c.id) {
+            <option [value]="c.id">{{ c.title }}</option>
+          }
+        </select></label
+      >
+    }
+    @if (e.kind === 'research') {
+      <label
+        >{{ 'nb.folder' | translate
+        }}<input [ngModel]="e.folder" (ngModelChange)="patch(e, { folder: $event })"
+      /></label>
+      <label
+        >URL<input type="url" [ngModel]="e.url" (ngModelChange)="patch(e, { url: $event })"
+      /></label>
+      @if (e.url?.startsWith('https://') || e.url?.startsWith('http://')) {
+        <a [href]="e.url" target="_blank" rel="noopener noreferrer">{{ e.url }} ↗</a>
+      }
+      <label
+        >{{ 'nb.image' | translate
+        }}<input
+          type="file"
+          accept="image/jpeg,image/webp,image/png"
+          (change)="attach(e, $any($event.target))"
+      /></label>
+      @if (e.image) {
+        <img [src]="e.image" [alt]="e.title" /><button (click)="patch(e, { image: undefined })">
+          {{ 'editor.delete' | translate }} ×
+        </button>
+      }
+    }
+    <label
+      >{{ (e.kind === 'scene' ? 'planning.synopsis' : 'planning.sheetContent') | translate }}
+      <textarea
+        rows="7"
+        [ngModel]="e.text"
+        (ngModelChange)="patch(e, { text: $event, parts: undefined })"
+      ></textarea>
+    </label>
+    @if (e.kind === 'scrap') {
+      @if (e.parts) {
+        <small>{{ 'nb.format' | translate }}</small>
+      }
+      <button class="primary" [disabled]="!e.text.trim()" (click)="insert(e)">
+        {{ 'nb.insert' | translate }}
+      </button>
+    }
+  }
+  @if (anchor(e); as a) {
+    <button class="row" (click)="jump(e)">↗ {{ a.chapter.title }} · ¶ {{ a.index + 1 }}</button>
+  }
+  @if (e.blockId && !linked(e)) {
+    <p>⚠ {{ 'nb.missing' | translate }}</p>
+  }
+  @if (deleting()) {
+    <p>{{ 'sidebar.deleteConfirm' | translate: { title: e.title || e.text.slice(0, 36) } }}</p>
+    <button (click)="remove(e)">{{ 'editor.delete' | translate }}</button>
+    <button (click)="deleting.set(false)">{{ 'confirm.cancel' | translate }}</button>
+  } @else {
+    <button class="back" (click)="deleting.set(true)">
+      {{ 'sidebar.deleteElement' | translate }}
+    </button>
+  }
+} @else {
+  @let page = nb.page();
+  <p>{{ 'nb.hint.' + page | translate }}</p>
+  @if (page !== 'mention') {
+    <button
+      class="primary"
+      (click)="newEntry(page)"
+      [disabled]="page === 'scene' && store.activeChapter()?.kind !== 'chapter'"
+    >
+      + {{ 'nb.add.' + page | translate }}
+    </button>
+  }
+  @if (page === 'scene') {
+    @for (row of detachedScenes(); track row.id) {
+      <button class="row" (click)="switch(page, row.id)">
+        ⚠ {{ row.title || row.text || ('nb.missing' | translate) }}
+      </button>
+    }
+    @for (s of scenes(); track s.chapter.id + ':' + s.start; let i = $index) {
+      @if (!i || scenes()[i - 1].chapter !== s.chapter) {
+        <h3>{{ s.chapter.title }}</h3>
+      }
+      <div
+        class="scene"
+        [draggable]="!store.review()"
+        (dragstart)="dragged = s"
+        (dragend)="dragged = undefined"
+        (dragover)="$event.preventDefault()"
+        (drop)="dragged && move(dragged, s)"
+      >
+        <button class="row" (click)="editScene(s)">
+          {{ s.entry?.title || s.blocks[0]?.text?.slice(0, 42) || '¶ ' + (s.start + 1) }}
+          <small
+            >{{ 'sidebar.status' + (s.entry?.status || 'Draft') | translate }} · {{ wordCount(s) }}
+            {{ 'sidebar.words' | translate }} {{ s.entry?.pov }}</small
+          >
+        </button>
+        @if (!store.review()) {
+          <button
+            [title]="'planning.moveUp' | translate"
+            [disabled]="!i"
+            (click)="move(s, scenes()[i - 1])"
+          >
+            ↑
+          </button>
+          <button
+            [title]="'planning.moveDown' | translate"
+            [disabled]="i === scenes().length - 1"
+            (click)="move(s, scenes()[i + 1])"
+          >
+            ↓
+          </button>
+        }
+      </div>
+    }
+  } @else {
+    <input
+      type="search"
+      [placeholder]="'nb.search' | translate"
+      [ngModel]="filter()"
+      (ngModelChange)="filter.set($event)"
+    />
+    @for (row of rows(); track row.id) {
+      <button class="row" [class.timeline]="page === 'event'" (click)="switch(page, row.id)">
+        <small
+          >{{ row.date || row.folder || sheet(row.entityId)?.name }}
+          {{ anchor(row)?.chapter?.title }}</small
+        >
+        {{ row.title || row.text.slice(0, 65) || '…' }}
+        @if (row.kind === 'mention' && !linked(row)) {
+          ⚠
+        }
+        @if (conflicts(row); as name) {
+          <small>⚠ {{ 'nb.after' | translate }} {{ name }}</small>
+        }
+      </button>
+    }
+  }
+}

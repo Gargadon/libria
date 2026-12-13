@@ -206,6 +206,18 @@ Fichas de lugares asociadas al manuscrito. Cada objeto contiene:
 - `content` (string): Contenido libre de la ficha.
 - `chapterIds` (array de strings, opcional): Identificadores de capítulos vinculados. La vista muestra los vínculos que apuntan a capítulos presentes en el manuscrito.
 
+### 11. `notebook` (array, opcional)
+
+Cuaderno de escritura privado del proyecto. Se incluye en el archivo, la sincronización y las copias de recuperación. Quien recibe el archivo .libria puede leer el cuaderno. Las exportaciones del manuscrito excluyen estas entradas.
+
+Cada entrada tiene `id` único, `title`, `text` y `kind`. Las entradas pueden indicar `chapterId` y `blockId`. Un libro sin este campo abre con el cuaderno vacío.
+
+- `scrap` conserva los párrafos de una selección en `parts` con texto y HTML opcional. Editar la transcripción descarta el formato original.
+- `mention` enlaza una ficha mediante `entityId` y guarda la posición UTF-16 en `offset` dentro del bloque. Si la posición cambia se busca una coincidencia única del texto en ese bloque.
+- `scene` conserva sinopsis, estado, punto de vista y fecha. Sus bloques pertenecen al manuscrito y se delimitan por separadores `scene-break`. Eliminar la ficha de planificación conserva el texto.
+- `research` admite carpeta, URL e imagen PNG, JPEG o WebP en una URL de datos.
+- `event` guarda una fecha narrativa y puede indicar el personaje fallecido mediante `deathOf`. Los eventos y escenas comparten `date` (AAAA-MM-DD), `cast` (identificadores de personajes) y `place` (identificador de lugar).
+
 ---
 
 ## Compatibilidad, migración y validación
@@ -461,6 +473,21 @@ El esquema de abajo describe los campos del formato para integraciones. La valid
           "name": { "type": "string" },
           "content": { "type": "string" },
           "chapterIds": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "notebook": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "title", "text"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["scrap", "mention", "scene", "research", "event"] },
+          "title": { "type": "string" },
+          "text": { "type": "string" },
+          "offset": { "type": "integer", "minimum": 0 },
+          "cast": { "type": "array", "items": { "type": "string" } }
         }
       }
     },

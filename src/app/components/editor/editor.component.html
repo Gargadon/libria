@@ -14,6 +14,13 @@
 
 @if (store.activeChapter(); as chapter) {
   <main class="ed">
+    @if (hoverMention(); as info) {
+      <aside class="ed__mention" [style.left]="'min(' + info.x + 'px, 100vw - 255px)'"
+        [style.top]="'min(' + (info.y+16) + 'px, 100vh - 165px)'">
+        <strong>{{info.name}}</strong>
+        <div>{{info.content}}</div>
+      </aside>
+    }
     @if (selectionToolbar(); as toolbar) {
       <div
         class="ed__selection-toolbar"
@@ -35,6 +42,13 @@
         <button type="button" [attr.title]="'Limpiar formato (' + shortcutModifier + '+\\)'" (click)="applyInlineFormat('removeFormat')">
           <span class="material-symbols-outlined">format_clear</span>
         </button>
+        @for (kind of ['scrap', 'mention']; track kind) {
+          <button type="button" [title]="('nb.' + kind) | translate"
+            [attr.aria-label]="('nb.' + kind) | translate"
+            (click)="captureSelection(kind === 'scrap' ? 'scrap' : 'mention')">
+            <span class="material-symbols-outlined">{{ kind === 'scrap' ? 'content_copy' : 'link' }}</span>
+          </button>
+        }
       </div>
     }
     <div class="ed__bar">
@@ -204,6 +218,7 @@
       <div class="ed__sheet">
         <article
           class="ed__doc"
+          (mousemove)="inspectMention($event)" (mouseleave)="hoverMention.set(null)"
           [style.font-family]="store.bookFontFamily()"
           [style.font-size.px]="ptToPx(store.tweaks.fontSize())"
           [style.line-height]="store.tweaks.lineHeight()"

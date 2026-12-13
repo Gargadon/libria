@@ -5453,3 +5453,20 @@ body.print-digital {
 .sb__heading-image-actions button:disabled {
   opacity: .5;
 }
+
+.ed__mention {
+  position: fixed;
+  z-index: 890;
+  pointer-events: none;
+  width: 240px;
+  padding: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  max-height: 150px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 13px/1.5 var(--ui);
+}
