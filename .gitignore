@@ -4,7 +4,8 @@
 /dist
 /release
 /src-tauri/target
-/src-tauri/gen
+/src-tauri/gen/*
+!/src-tauri/gen/android/
 /build/tauri-resources
 /tmp
 /out-tsc
@@ -68,3 +69,26 @@ libria-website/
 
 # Optional Vosk helper local build output
 /src-tauri/vosk-host/target
+
+# Android packages and local signing credentials
+*.[aA][pP][kK]
+*.[aA][aA][bB]
+*.apks
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pkcs12
+*.pk8
+*.pem
+key.properties
+keystore.properties
+signing.properties
+local.properties
+google-services.json
+service-account*.json
+play-service-account*.json
+/src-tauri/gen/android/**/.env
+/src-tauri/gen/android/**/.env.*
+!/src-tauri/gen/android/**/.env.example

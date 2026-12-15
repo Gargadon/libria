@@ -92,11 +92,15 @@
             <p class="section-description">{{ (drive.mode() === 'save' ? 'drive.chooseFolder' : 'drive.openHint') | translate }}</p>
             @if (drive.mode() === 'save') {
               <div class="folder-path"><span class="material-symbols-outlined" aria-hidden="true">folder</span><strong>{{ drive.folder.id === 'root' ? ('drive.myDrive' | translate) : drive.folder.name }}</strong>
+            @if (drive.pickerAvailable) {
                 <button [disabled]="working()" (click)="drive.pickFolder()">{{ 'drive.pickFolder' | translate }}</button>
+            }
               </div>
             } @else {
+            @if (drive.pickerAvailable) {
             <div class="actions"><button class="primary" [disabled]="working()" (click)="drive.pickDocument()"><span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>{{ 'drive.pickDocument' | translate }}</button></div>
             <p class="fine-print">{{ 'drive.pickerHint' | translate }}</p>
+            }
             <div class="file-toolbar">
               <label class="search-box"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" [value]="query()" (input)="query.set($any($event.target).value)" [placeholder]="'drive.searchPlaceholder' | translate" [attr.aria-label]="'drive.searchPlaceholder' | translate"></label>
               <button class="icon-button" [disabled]="working()" (click)="drive.list()" [attr.aria-label]="'drive.refresh' | translate" [attr.title]="'drive.refresh' | translate"><span class="material-symbols-outlined" aria-hidden="true">refresh</span></button>

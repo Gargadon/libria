@@ -634,6 +634,8 @@
   "dictation.language": "El servicio no admite el idioma de este libro.",
   "dictation.failed": "No se pudo iniciar o continuar el dictado. Vuelve a intentarlo.",
   "dictation.startHintLocal": "Dictado",
+  "dictation.downloading": "Descargando el modelo de dictado… {{progress}} %",
+  "dictation.download": "No se pudo descargar o verificar el modelo. Revisa tu conexión y el espacio disponible.",
   "dictation.loading": "Cargando el modelo de dictado…",
   "dictation.platform": "El dictado local no está disponible para esta plataforma.",
   "dictation.busy": "El dictado anterior está terminando. Vuelve a intentarlo en unos segundos.",

@@ -151,6 +151,35 @@ describe('editor spelling', () => {
     window.getSelection()!.removeAllRanges();
   });
 
+  it('lets Android select natively and opens spelling and synonyms for that selection', async () => {
+    const { fixture, component, store } = await setup();
+    vi.stubGlobal('isTauri', true);
+    vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'android' });
+    const lookup = vi.spyOn(TestBed.inject(ThesaurusService), 'lookup').mockResolvedValue([]);
+    const element = fixture.nativeElement.querySelector('p') as HTMLElement;
+    const press = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    element.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+
+    const range = document.createRange();
+    range.setStart(element.firstChild!, 0);
+    range.setEnd(element.firstChild!, 5);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const spelling = new CustomEvent('libria-word-action', { detail: 'spelling', cancelable: true });
+    window.dispatchEvent(spelling);
+    expect(spelling.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(component.suggestions()).toContain('hola'));
+    expect(component.menu()?.mobile).toBe(true);
+    component.dismiss();
+    // Android can update or collapse the selection as its native toolbar closes.
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    window.dispatchEvent(new CustomEvent('libria-word-action', { detail: 'synonyms', cancelable: true }));
+    expect(lookup).toHaveBeenCalledWith(store.documentLang(), 'holaa');
+    window.getSelection()!.removeAllRanges();
+  });
+
   it('corrects only the clicked occurrence, preserves emphasis, and supports undo', async () => {
     const engine = nspell('SET UTF-8\n', '2\nhola\nmundo\n');
     TestBed.configureTestingModule({ imports: [EditorComponent, TranslateModule.forRoot()],

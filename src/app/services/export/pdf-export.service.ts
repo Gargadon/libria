@@ -1,3 +1,4 @@
+import { androidDocument, isAndroid } from '../../../android';
 import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { BookStore } from '../../store/book.store';
@@ -41,6 +42,10 @@ export class PdfExportService {
         undefined,
         this.assetService.getAll(),
       );
+      if (isAndroid()) {
+        await androidDocument({ op: 'print', name: book.title || 'Libria', text: html });
+        return;
+      }
       const pageSize = pageSizeToInches(book.paperSize || '5x8');
 
       const pdfOptions: Record<string, any> = {
@@ -64,6 +69,7 @@ export class PdfExportService {
       await window.desktopAPI!.printFromHTML(html, pdfOptions, `${book.title}.pdf`);
     } catch (error) {
       console.error('PDF export failed', error);
+      if (isAndroid()) window.alert(String(error));
       if (window.desktopAPI)
         await window.desktopAPI.showError('No se pudo exportar el PDF', String(error));
     } finally {

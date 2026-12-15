@@ -1,0 +1,168 @@
+// Compact workspaces keep the editor mounted even when another pane fills the screen.
+.app.app--compact {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+
+  .layout:not(.layout--outline-hidden) {
+    display: flex;
+    min-width: 0;
+    transition: none;
+  }
+  .layout__ed, app-welcome { flex: 1; min-width: 0; }
+  .layout__side { flex: 0 0 clamp(288px, 33%, 368px); }
+  &.app--sb-right .layout__side { order: 2; }
+  .layout__pv { flex: 0 0 clamp(360px, 43%, 500px); }
+  .layout--sb-closed .layout__side, .resizer, .sb__close-tab { display: none; }
+  .sb__close { width: 44px; height: 44px; top: 1px; right: 2px; }
+  .sb__head { padding-inline-end: 18px; }
+  .ed__bar {
+    display: none;
+    flex: none;
+    order: 5;
+    gap: 4px;
+    padding: 5px 10px;
+    border-top: 1px solid var(--rule);
+    border-bottom: 0;
+  }
+  .ed--editing .ed__bar {
+    display: flex;
+  }
+  .ed__tools {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    overscroll-behavior-inline: contain;
+  }
+  .ed__tools > * { flex-shrink: 0; }
+  .ed__crumbs { display: none; }
+  .ed__paper { padding: 12px 10px 40px; }
+  .ed__doc { padding: 32px clamp(26px, 5vw, 54px) 72px; overflow-wrap: anywhere; }
+  .ed__statbar { gap: 6px; }
+  .pv__head { flex-wrap: wrap; }
+  .mobile-nav {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+    padding: 3px 4px;
+    button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      flex: 1 1 0;
+      min-height: 52px;
+      max-width: 160px;
+      min-width: 0;
+      padding: 3px;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+      color: var(--ink-soft);
+      border-radius: 10px;
+    }
+    button[aria-pressed=true] {
+      color: var(--accent);
+      background: color-mix(in srgb,var(--accent) 9%,var(--paper));
+      font-weight: 600;
+    }
+    .material-symbols-outlined { font-size: 21px; }
+  }
+  &.app--touch, &[data-workspace=phone] {
+    .ed__t, .tb__icon, .ed__selection-toolbar button, .pv__tab { min-width: 44px; min-height: 44px; }
+    .tb__menu-action, .tb__menu-trigger { min-height: 44px; }
+    .ed__selection-toolbar { max-width: calc(100vw - 16px); overflow-x: auto; }
+    .ed__selection-toolbar button { flex-shrink: 0; }
+  }
+  &[data-workspace=phone] {
+    &:not(.app--zen) .layout:not(.layout--sb-closed) .layout__ed,
+    &:not(.app--zen):not(.app--pv-closed) .layout__ed { display: none; }
+    .layout__side, .layout__pv { flex: 1; }
+  }
+  &[data-workspace=tablet] {
+    .tb__leading { display: flex; gap: 0; padding: 0; border: 0; }
+    .tb__icon { min-width: 44px; min-height: 44px; }
+    .tb__menu-bar { max-width: 500px; }
+    .ed__statbar { padding: 3px 10px; min-height: 24px; }
+    .ed__statbar > :last-child, .ed__statbar > :nth-child(3), .ed__statbar > :nth-child(4) { display: none; }
+    .ed__paper { padding-top: 6px; }
+  }
+  &[data-workspace=tablet], &[data-workspace=phone] {
+    .tb { display: flex; align-items: center; padding: 0 8px; min-height: 48px; }
+    .tb__identity, .tb__chipMeta { display: none; }
+    .tb__bookchip { flex: 1; min-width: 0; }
+    .tb__right { gap: 0; }
+    .tb__menu-bar {
+      display: none;
+      position: absolute;
+      top: 100%;
+      inset-inline: 0;
+      margin: 0;
+      padding: 4px;
+      background: var(--paper);
+      justify-content: space-evenly;
+      box-shadow: var(--shadow-md);
+    }
+    .tb__menu-bar--open { display: flex; }
+    .tb__menu { position: static; }
+    .tb__menu-trigger { padding-inline: 5px; }
+    .tb__dropdown {
+      inset-inline: 6px;
+      max-width: none;
+      width: auto;
+      max-height: calc(100dvh - 160px);
+    }
+    .ed__tools { padding: 0; border: 0; background: transparent; }
+    .ed__bar { min-height: 44px; padding: 0 4px; }
+  }
+  &[data-workspace=phone] {
+    .tb__preview, .tb__pomodoro-widget { display: none; }
+    .ed__paper { padding: 0; background: var(--paper); }
+    .ed__doc { border: none; box-shadow: none; padding: 26px 22px 60px; }
+    .ed__statbar { padding: 5px 8px; }
+    .pv__head { justify-content: center; gap: 5px; }
+  }
+}
+
+.app.app--compact {
+  .modal-backdrop .modal, .exit-modal, .note-dialog {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+  }
+  .exit-modal__actions, .modal__foot { flex-wrap: wrap; }
+  .scp { max-width: calc(100vw - 24px); right: 12px; bottom: 68px; }
+  .sb :is(.sb__btn-link, .sb__btn-primary, .sbi), app-notebook button,
+  .exit-modal__btn, .modal__close, .modal__foot button {
+    min-height: 44px;
+  }
+  .sb__input, .sb select, .settings input, .settings select, .modal input {
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .ed__doc [contenteditable=true] { scroll-margin-block: 56px; }
+  &.app--touch .ed__doc .ed__block-container:hover .ed__block-actions { display: none; }
+  &.app--touch .ed__doc { touch-action: pan-x pan-y pinch-zoom; }
+  &[data-workspace=phone] {
+    .sb, .settings__body { padding-inline: 16px; }
+    .settings__header { padding: 10px 16px; }
+    .sb input:not([type=checkbox]), .sb textarea, .modal input, .settings input { font-size: 16px; }
+    .ed__statbar > :last-child { display: none; }
+    .ed__note-indicator { right: -20px; }
+  }
+  .android-ime &:has(.ed--editing) {
+    .ed__statbar { display: none; }
+    .mobile-nav { display: none; }
+  }
+}
+
+.mobile-type {
+  width: 105px;
+  height: 44px;
+  border: 0;
+  font: 13px var(--ui);
+  color: var(--ink);
+  background: var(--paper);
+}

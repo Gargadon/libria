@@ -1,5 +1,6 @@
 //! Drive runs in Rust. Refresh tokens stay in the OS credential store, never in the WebView.
 use crate::files::{self, MAX_BYTES};
+#[cfg(not(target_os = "android"))]
 use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use md5::Md5;
@@ -12,13 +13,13 @@ use std::{
     path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+#[cfg(not(target_os = "android"))]
 use tauri_plugin_opener::OpenerExt;
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
-    sync::{watch, Mutex},
-};
+use tokio::sync::{watch, Mutex};
+#[cfg(not(target_os = "android"))]
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener};
 
+#[cfg(not(target_os = "android"))]
 const CLIENT_ID: &str = "109920984385-nj300o5c59enim5n2vicbo23p4khhs84.apps.googleusercontent.com";
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 const LEGACY_SCOPE: &str = "https://www.googleapis.com/auth/drive";
@@ -62,6 +63,7 @@ impl Drive {
         })
     }
 
+    #[cfg(not(target_os = "android"))]
     fn credentials(&self) -> Result<(String, String), String> {
         let mut config = Value::Null;
         let mut paths = vec![crate::data_dir(&self.app)?.join("google-drive-config.json")];
@@ -103,11 +105,13 @@ impl Drive {
         Ok((id, secret))
     }
 
+    #[cfg(not(target_os = "android"))]
     fn entry(&self) -> Result<keyring::Entry, String> {
         keyring::Entry::new("com.libria.app", "google-drive")
             .map_err(|_| "No hay un almacén seguro de credenciales disponible".into())
     }
 
+    #[cfg(not(target_os = "android"))]
     fn restore(&self, session: &mut Option<Session>) -> Result<(), String> {
         if session.is_some() {
             return Ok(());
@@ -131,18 +135,63 @@ impl Drive {
         Ok(())
     }
 
+    #[cfg(not(target_os = "android"))]
     fn persist(&self, session: &Session) -> Result<(), String> {
         self.entry()?
             .set_password(&serde_json::to_string(session).map_err(|e| e.to_string())?)
             .map_err(|_| "No se pudieron guardar las credenciales en el llavero del sistema".into())
     }
 
+    #[cfg(not(target_os = "android"))]
     fn status(&self, session: &Option<Session>) -> Result<Value, String> {
         Ok(
             json!({ "configured": !self.credentials()?.1.trim().is_empty(), "connected": session.is_some(),
             "account": session.as_ref().map(|s| &s.account),
             "writable": session.as_ref().is_some_and(|s| writable_scope(&s.scope)) }),
         )
+    }
+
+    #[cfg(target_os = "android")]
+    async fn android_auth(&self, op: &str) -> Result<Value, String> {
+        use tauri::Manager;
+        self.app.state::<crate::android::DriveAuth>().0
+            .run_mobile_plugin_async("authorizeDrive", json!({ "op": op }))
+            .await.map_err(|e| e.to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    async fn android_session(&self, session: &mut Option<Session>, interactive: bool) -> Result<(), String> {
+        let result = self.android_auth(if interactive { "connect" } else { "restore" }).await?;
+        let access_token = field(&result, "accessToken")?.to_owned();
+        let about = self.response(self.client.get("https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)")
+            .bearer_auth(&access_token), 1024 * 1024).await?;
+        let about: Value = serde_json::from_str(&about).map_err(|_| "Respuesta de Google inválida")?;
+        let email = field(&about["user"], "emailAddress")?;
+        if let Some(previous) = session.as_ref() {
+            if previous.account["email"] != email {
+                return Err("La cuenta de Google Drive cambió. Desconecta y vuelve a conectar.".into());
+            }
+        }
+        *session = Some(Session {
+            client_id: String::new(), refresh_token: String::new(),
+            access_token, scope: SCOPE.into(), expires_at: now() + 3000,
+            account: json!({"email": email, "name": about["user"]["displayName"]}),
+        });
+        Ok(())
+    }
+
+    #[cfg(target_os = "android")]
+    fn status(&self, session: &Option<Session>) -> Result<Value, String> {
+        Ok(json!({"configured": true, "connected": session.is_some(),
+            "account": session.as_ref().map(|s| &s.account), "writable": session.is_some()}))
+    }
+
+    #[cfg(target_os = "android")]
+    async fn access_token(&self, session: &mut Option<Session>) -> Result<String, String> {
+        if session.as_ref().is_none_or(|s| s.expires_at <= now()) {
+            self.android_session(session, false).await?;
+        }
+        Ok(session.as_ref().ok_or("Conecta Google Drive")?.access_token.clone())
     }
 
     async fn response(
@@ -179,6 +228,7 @@ impl Drive {
         String::from_utf8(bytes).map_err(|_| "Respuesta de Google inválida".into())
     }
 
+    #[cfg(not(target_os = "android"))]
     async fn token(&self, fields: &[(&str, &str)]) -> Result<Value, String> {
         let (id, secret) = self.credentials()?;
         if secret.trim().is_empty() {
@@ -204,6 +254,7 @@ impl Drive {
         Ok(token)
     }
 
+    #[cfg(not(target_os = "android"))]
     async fn access_token(&self, session: &mut Option<Session>) -> Result<String, String> {
         self.restore(session)?;
         let saved = session
@@ -264,6 +315,7 @@ impl Drive {
         self.response(request, MAX_BYTES).await
     }
 
+    #[cfg(not(target_os = "android"))]
     async fn connect(
         &self,
         session: &mut Option<Session>,
@@ -452,6 +504,7 @@ impl Drive {
         args: &[Value],
         session: &mut Option<Session>,
     ) -> Result<Value, String> {
+        #[cfg(not(target_os = "android"))]
         match method {
             "connect" => return self.connect(session, None).await,
             "pickFile" => {
@@ -484,7 +537,33 @@ impl Drive {
             }
             _ => {}
         }
+        #[cfg(not(target_os = "android"))]
         self.restore(session)?;
+        #[cfg(target_os = "android")]
+        match method {
+            "connect" => {
+                self.android_session(session, true).await?;
+                self.android_auth("remember").await?;
+                return self.status(session);
+            }
+            "disconnect" => {
+                let token = self.access_token(session).await;
+                self.android_auth("disconnect").await?;
+                *session = None;
+                let revoked = if let Ok(token) = token {
+                    self.response(
+                        self.client.post("https://oauth2.googleapis.com/revoke")
+                            .form(&[("token", token)]),
+                        1024 * 1024,
+                    ).await.is_ok()
+                } else {
+                    false
+                };
+                return Ok(json!({ "revoked": revoked }));
+            }
+            "status" if session.is_none() => { let _ = self.android_session(session, false).await; }
+            _ => {}
+        }
         match method {
             "status" => self.status(session),
             "listFiles" => {
@@ -689,7 +768,7 @@ pub async fn drive(
     args: Vec<Value>,
 ) -> Result<Value, String> {
     // Local saves must never queue behind OAuth or a slow network request.
-    if matches!(method.as_str(), "cacheFile" | "cachedLink" | "cachedFiles") {
+    if matches!(method.as_str(), "cacheFile" | "cachedLink" | "cachedFiles" | "readCachedFile") {
         let _guard = state
             .cache_lock
             .lock()
@@ -699,6 +778,13 @@ pub async fn drive(
                 state.cache_file(args.first().ok_or("Vínculo inválido")?, argument(&args, 1)?)
             }
             "cachedLink" => Ok(state.cached_link(argument(&args, 0)?)),
+            "readCachedFile" => {
+                let path = argument(&args, 0)?;
+                let link = state.cached_link(path);
+                let expected = state.cache_path(field(&link, "account")?, field(&link, "id")?)?;
+                if expected != PathBuf::from(path) { return Err("Copia local inválida".into()); }
+                Ok(json!(files::read_text(&expected)?))
+            }
             _ => cached_files(&state.root),
         };
     }
@@ -870,6 +956,7 @@ fn checksum(metadata: &Value, content: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(target_os = "android"))]
 fn bundled_credentials() -> Result<Value, String> {
     let blob: Value = serde_json::from_str(include_str!("../oauth-credentials.json"))
         .map_err(|_| "Blob OAuth inválido")?;
@@ -907,6 +994,7 @@ fn writable_scope(scope: &str) -> bool {
         .any(|v| v == SCOPE || v == LEGACY_SCOPE)
 }
 
+#[cfg(not(target_os = "android"))]
 fn configure_picker(url: &mut url::Url, mode: &str) -> Result<(), String> {
     if !matches!(mode, "document" | "folder") {
         return Err("Selector de Drive inválido".into());
@@ -922,6 +1010,7 @@ fn configure_picker(url: &mut url::Url, mode: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(target_os = "android"))]
 fn validate_picker_selection(file: &Value, mode: &str) -> Result<(), String> {
     validate_id(field(file, "id")?)?;
     if file["trashed"] == true || file["unavailable"] == true {
@@ -943,11 +1032,13 @@ fn validate_picker_selection(file: &Value, mode: &str) -> Result<(), String> {
 }
 
 #[derive(Debug)]
+#[cfg(not(target_os = "android"))]
 struct OAuthSelection {
     code: String,
     ids: Vec<String>,
 }
 
+#[cfg(not(target_os = "android"))]
 async fn callback(listener: &TcpListener, state: &str) -> Result<OAuthSelection, String> {
     loop {
         let (mut socket, _) = listener

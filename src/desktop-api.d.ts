@@ -1,7 +1,8 @@
 interface DictationEvent {
-  type: 'loading' | 'listening' | 'partial' | 'final' | 'error' | 'ended';
+  type: 'downloading' | 'loading' | 'listening' | 'partial' | 'final' | 'error' | 'ended';
   text?: string;
   code?: string;
+  progress?: number;
 }
 
 interface DesktopUpdate { version: string; url?: string; canInstall?: boolean; }

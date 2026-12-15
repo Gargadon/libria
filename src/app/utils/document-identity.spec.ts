@@ -78,6 +78,27 @@ describe('identidad del documento y anclaje de bloques', () => {
     expect(() => validateLibriaDocument(validDocument({ modifiedBy: 42 }))).toThrow(/autor/);
   });
 
+  it('añade cada elemento al final de su sección, incluidas las plantillas', () => {
+    const store = TestBed.inject(BookStore);
+    store.createNewProject();
+    const firstChapter = store.activeChapterId();
+
+    store.addChapter('back');
+    const firstBack = store.activeChapterId();
+    store.addChapterFromTemplate('credits');
+    const firstFront = store.activeChapterId();
+    store.addChapter('front');
+    const secondFront = store.activeChapterId();
+    store.addChapter('chapter');
+    const secondChapter = store.activeChapterId();
+    store.addChapter('back');
+    const secondBack = store.activeChapterId();
+
+    expect(store.chapters().map(chapter => chapter.id)).toEqual([
+      firstFront, secondFront, firstChapter, secondChapter, firstBack, secondBack,
+    ]);
+  });
+
   it('crea identificadores al abrir un proyecto, añadir capítulos y editar bloques', () => {
     const store = TestBed.inject(BookStore);
     store.createNewProject();

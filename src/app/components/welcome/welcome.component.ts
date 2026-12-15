@@ -99,14 +99,18 @@ import { GoogleDriveService } from '../../services/google-drive.service';
   styles: [`
     .welcome {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      width: 100%;
-      height: 100%;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
       background: var(--paper);
       color: var(--ink);
     }
     .welcome__card {
+      flex: none;
+      margin-block: auto;
       width: 100%;
       max-width: 820px;
       padding: 3rem;
@@ -252,6 +256,37 @@ import { GoogleDriveService } from '../../services/google-drive.service';
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .welcome__body > * { min-width: 0; }
+    .welcome__local-files:empty { display: none; }
+    .welcome__body:has(.welcome__local-files:empty) {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 380px;
+      margin-inline: auto;
+    }
+    :host-context(.app--compact) {
+      .welcome__card { padding: clamp(12px, 3dvh, 28px) clamp(12px, 4vw, 32px); }
+      .welcome__head { margin-bottom: clamp(12px, 3dvh, 24px); }
+      .welcome__logo { margin-bottom: 4px; }
+      .welcome__logo .app-logo { width: clamp(32px, 9dvh, 52px); height: auto; }
+      .welcome__title { font-size: clamp(1.75rem, 6dvh, 2.75rem); margin-bottom: 4px; }
+      .welcome__tagline { font-size: 1rem; }
+      .welcome__body { gap: clamp(10px, 3vw, 20px); }
+      .welcome__actions { gap: 8px; }
+      .welcome__btn { padding: 8px 12px; gap: 10px; min-height: 48px; }
+      .welcome__recent-item { min-height: 48px; }
+      .welcome__footer { margin-top: clamp(10px, 3dvh, 20px); }
+      @media (min-width: 560px) and (max-height: 450px) {
+        .welcome__body:has(.welcome__local-files:empty) { max-width: 620px; }
+        .welcome__local-files:empty + .welcome__actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 559px) {
+        .welcome__body { grid-template-columns: minmax(0, 1fr); }
+        .welcome__actions { grid-row: 1; }
+      }
     }
     .welcome__recent-info span {
       font-size: 0.8rem;

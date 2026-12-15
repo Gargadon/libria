@@ -634,6 +634,8 @@
   "dictation.language": "The service does not support this book’s language.",
   "dictation.failed": "Could not start or continue dictation. Try again.",
   "dictation.startHintLocal": "Start local dictation, offline.",
+  "dictation.downloading": "Downloading the dictation model… {{progress}}%",
+  "dictation.download": "Could not download or verify the model. Check your connection and available storage.",
   "dictation.loading": "Loading dictation model…",
   "dictation.platform": "Local dictation is unavailable on this platform.",
   "dictation.busy": "The previous dictation is finishing. Try again in a few seconds.",

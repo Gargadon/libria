@@ -1,4 +1,6 @@
 import { resolveChapterHeadingImage } from '../../utils/chapter-heading-image';
+import { AdaptiveLayout } from '../../services/adaptive-layout.service';
+import { isAndroid, showAndroidKeyboard } from '../../../android';
 import { NotebookService } from '../../services/notebook.service';
 import { textRange } from '../../utils/notebook-text';
 import { mentionOffset } from '../../models/notebook';
@@ -73,7 +75,35 @@ import {
   templateUrl: './editor.component.html',
 })
 export class EditorComponent implements OnDestroy {
+  readonly android = isAndroid();
+  readonly layout = inject(AdaptiveLayout);
+  readonly editingFocus = signal(false);
+
+  updateEditingFocus(target: EventTarget | null) {
+    this.editingFocus.set(target instanceof Element &&
+      !!target.closest('.ed__doc [contenteditable="true"], .ed__bar'));
+  }
+
+  preserveTouchSelection(event: MouseEvent) {
+    if (this.layout.compact() && event.target instanceof Element && event.target.closest('button')) {
+      event.preventDefault();
+    }
+  }
   readonly dictation = inject(DictationService);
+  private touchInput = false;
+
+  @HostListener('document:pointerdown', ['$event'])
+  preparePointer(event: PointerEvent) {
+    this.touchInput = event.pointerType === 'touch' || event.pointerType === 'pen';
+    if (event.target instanceof Element && !event.target.closest('.ed__doc')) this._flushPendingInput();
+  }
+
+  @HostListener('window:pagehide')
+  @HostListener('focusout')
+  commitEdit() {
+    this._flushPendingInput();
+  }
+
   private readonly _dictationContext = effect(() => {
     this.store.activeChapterId();
     this.store.documentLang();
@@ -108,7 +138,10 @@ export class EditorComponent implements OnDestroy {
 
   @HostListener('document:visibilitychange')
   hideDictation() {
-    if (document.hidden) this.dictation.abort();
+    if (document.hidden) {
+      this._flushPendingInput();
+      if (!this.android || this.dictation.state() !== 'starting') this.dictation.abort();
+    }
   }
 
   toggleDictation() {
@@ -288,11 +321,19 @@ export class EditorComponent implements OnDestroy {
     if (blockIndex === null) return;
     const chapter = this.store.activeChapter();
     if (!chapter) return;
+    const newProject = this.store.ui.focusNewProject();
+    const session = this.store.documentSession();
     this.afterEditorDelay(() => {
+      if (this.store.documentSession() !== session || this.store.activeChapterId() !== chapter.id ||
+          this.store.ui.focusBlockIndex() !== blockIndex) return;
       const el = this._getEditableBlock(blockIndex);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!newProject) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         el.focus();
+        if (newProject) {
+          placeCursorAt(el, 0);
+          if (this.android && document.activeElement === el) showAndroidKeyboard();
+        }
         const mention = this.notebook.focusMention();
         if (mention) this.selectMention(el, mention);
         this.notebook.focusMention.set('');
@@ -300,7 +341,7 @@ export class EditorComponent implements OnDestroy {
         this.focusedBlockIndex.set(blockIndex);
       }
       this.store.clearFocusBlock();
-    }, 100);
+    }, newProject ? 0 : 100);
   });
 
   readonly environment = environment;
@@ -430,13 +471,19 @@ export class EditorComponent implements OnDestroy {
     }
 
     this._savedSelection = range.cloneRange();
+    if (this.android) {
+      this.selectionToolbar.set({ top: 0, left: 0 });
+      return;
+    }
     const rect = range.getBoundingClientRect();
-    const toolbarWidth = 210;
+    const toolbarWidth = this.touchInput ? 294 : 210;
     const left = Math.max(
       8,
       Math.min(window.innerWidth - toolbarWidth - 8, rect.left + rect.width / 2 - toolbarWidth / 2),
     );
-    const top = rect.top >= 54 ? rect.top - 46 : rect.bottom + 8;
+    const clearance = this.touchInput ? 62 : 46;
+    const top = rect.top >= clearance + 8 ? rect.top - clearance :
+      Math.min(rect.bottom + 8, window.innerHeight - clearance);
     this.selectionToolbar.set({ top, left });
   }
 
@@ -637,7 +684,7 @@ export class EditorComponent implements OnDestroy {
     const target = event.target as HTMLElement;
     this.hoverMention.set(null);
     if (target.closest('app-notebook')) this._flushPendingInput();
-    if (target.closest('.ed__selection-toolbar')) return;
+    if (this.android || this.touchInput || target.closest('.ed__selection-toolbar')) return;
     this.stopDragSelection();
     restoreEditorSelectionSurface();
     if (event.button !== 0 || event.detail > 1) return;
@@ -860,7 +907,19 @@ export class EditorComponent implements OnDestroy {
           : null;
     if (replacement !== null && this._replaceCrossBlockSelection(replacement)) {
       event.preventDefault();
+      return;
     }
+    // Android IMEs often emit beforeinput with no usable keydown (keyCode 229).
+    const key = event.inputType === 'insertParagraph' ? 'Enter'
+      : event.inputType === 'deleteContentBackward' ? 'Backspace' : null;
+    if (!key || !(event.target instanceof HTMLElement) ||
+        !event.target.matches('[contenteditable=true]') || event.target.closest('[data-conversation]')) return;
+    const chapter = this.store.activeChapter();
+    const index = this.focusedBlockIndex();
+    if (!chapter || index < 0 || this._getEditableBlock(index) !== event.target) return;
+    const action = new KeyboardEvent('keydown', { key, cancelable: true });
+    this.onKeyDown(chapter.id, index, action, event.target);
+    if (action.defaultPrevented) event.preventDefault();
   }
 
   private _replaceCrossBlockSelection(replacement: string): boolean {

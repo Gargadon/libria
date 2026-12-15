@@ -578,6 +578,8 @@
   "dictation.language": "Le service ne prend pas en charge la langue de ce livre.",
   "dictation.failed": "Impossible de démarrer ou de poursuivre la dictée. Réessayez.",
   "dictation.startHintLocal": "Démarrer la dictée locale, sans connexion.",
+  "dictation.downloading": "Téléchargement du modèle de dictée… {{progress}} %",
+  "dictation.download": "Impossible de télécharger ou de vérifier le modèle. Vérifiez la connexion et l’espace disponible.",
   "dictation.loading": "Chargement du modèle de dictée…",
   "dictation.platform": "La dictée locale est indisponible sur cette plateforme.",
   "dictation.busy": "La dictée précédente se termine. Réessayez dans quelques secondes.",

@@ -1,4 +1,5 @@
-import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, effect, inject, output, signal, viewChild, DestroyRef } from '@angular/core';
+import { isAndroid } from '../../../android';
+import { Component, ElementRef, HostListener, afterNextRender, afterRenderEffect, computed, effect, inject, output, signal, viewChild, DestroyRef } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import type NSpell from 'nspell';
 import { BookStore } from '../../store/book.store';
@@ -15,7 +16,7 @@ export interface SpellingCorrection extends SpellingRange { replacement: string 
     @if (menu(); as menu) {
       @if (lookupOpen()) {
         <section class="spelling-menu thesaurus" role="dialog" [attr.aria-label]="'thesaurus.title' | translate"
-          [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()">
+          [class.spelling-menu--mobile]="menu.mobile" [style.left.px]="menu.mobile ? null : menu.x" [style.top.px]="menu.mobile ? null : menu.y" (click)="$event.stopPropagation()">
           <header>
             <h2>{{ 'thesaurus.title' | translate }}</h2>
             <button type="button" (click)="closeLookup()">{{ 'thesaurus.close' | translate }}</button>
@@ -45,15 +46,20 @@ export interface SpellingCorrection extends SpellingRange { replacement: string 
         </section>
       } @else {
         <div class="spelling-menu" role="group" [attr.aria-label]="menu.item.word"
-          [style.left.px]="menu.x" [style.top.px]="menu.y"
+          [class.spelling-menu--mobile]="menu.mobile" [style.left.px]="menu.mobile ? null : menu.x" [style.top.px]="menu.mobile ? null : menu.y"
           (mousedown)="$event.preventDefault(); $event.stopPropagation()" (click)="$event.stopPropagation()">
           <strong>{{ menu.item.word }}</strong>
-          @if (menu.misspelled) {
+          @if (menu.checking) {
+            <span role="status">{{ 'spellcheck.loading' | translate }}</span>
+          } @else if (menu.misspelled) {
             @for (suggestion of suggestions(); track suggestion) {
               <button type="button" (click)="replace(suggestion)">{{ suggestion }}</button>
             } @empty { <span>{{ 'spellcheck.noSuggestions' | translate }}</span> }
             <button type="button" (click)="ignore()">{{ 'spellcheck.ignoreAll' | translate }}</button>
             <button type="button" (click)="addWord()">{{ 'spellcheck.addToDictionary' | translate }}</button>
+          }
+          @if (menu.mobile && !menu.checking && !menu.misspelled && !error()) {
+            <span>{{ 'spellcheck.noErrors' | translate }}</span>
           }
           <button #lookupButton type="button" (click)="openLookup()">{{ 'thesaurus.open' | translate }}</button>
         </div>
@@ -66,6 +72,12 @@ export interface SpellingCorrection extends SpellingRange { replacement: string 
       width: min(240px, calc(100vw - 16px)); max-height: min(400px, 90vh); overflow: auto;
       display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--rule); border-radius: 6px;
       background: var(--paper); color: var(--ink); box-shadow: 0 6px 24px #0003; }
+    .spelling-menu--mobile {
+      inset-inline-start: 8px;
+      bottom: clamp(56px, 18dvh, 122px);
+      max-height: min(400px, 55dvh);
+    }
+    .spelling-menu--mobile button { min-height: 44px; }
     strong, span { padding: 6px 10px; }
     button { text-align: left; padding: 8px 10px; cursor: pointer; background: transparent; border: 0; color: inherit; }
     button:hover, button:focus-visible { background: var(--paper-2); }
@@ -115,7 +127,7 @@ export class EditorSpellingComponent {
   private destroyed = false;
   readonly error = signal(false);
   readonly correction = output<SpellingCorrection>();
-  readonly menu = signal<{ item: SpellingRange; misspelled: boolean; x: number; y: number } | null>(null);
+  readonly menu = signal<{ item: SpellingRange; misspelled: boolean; x: number; y: number; mobile?: boolean; checking?: boolean } | null>(null);
   readonly lookupOpen = signal(false);
   readonly lookupState = signal<{ status: 'loading' | 'ready' | 'error' | 'empty' | 'prompt'; senses: ThesaurusSense[] } | null>(null);
   private lookupRequest = 0;
@@ -181,7 +193,7 @@ export class EditorSpellingComponent {
       document.addEventListener('pointerdown', this.outside);
       document.addEventListener('keydown', this.keyboard);
       document.addEventListener('scroll', this.onScroll, true);
-      window.addEventListener('resize', this.dismiss);
+      window.addEventListener('resize', this.onResize);
       this.schedule();
       this.destroy.onDestroy(() => {
         observer.disconnect();
@@ -193,7 +205,7 @@ export class EditorSpellingComponent {
         document.removeEventListener('pointerdown', this.outside);
         document.removeEventListener('keydown', this.keyboard);
         document.removeEventListener('scroll', this.onScroll, true);
-        window.removeEventListener('resize', this.dismiss);
+        window.removeEventListener('resize', this.onResize);
       });
     });
     this.destroy.onDestroy(() => {
@@ -213,9 +225,12 @@ export class EditorSpellingComponent {
   private readonly outside = (event: Event) => {
     if (!this.element.nativeElement.contains(event.target as Node)) this.dismiss();
   };
+  private readonly onResize = () => {
+    if (!this.menu()?.mobile) this.dismiss();
+  };
   private readonly onScroll = (event: Event) => {
     const element = this.menu()?.item.element;
-    if (!this.lookupOpen() && element && event.target instanceof Node && event.target.contains(element)) {
+    if (!this.lookupOpen() && !this.menu()?.mobile && element && event.target instanceof Node && event.target.contains(element)) {
       this.dismiss();
     }
   };
@@ -408,6 +423,7 @@ export class EditorSpellingComponent {
   }
 
   readonly contextMenu = (event: MouseEvent) => {
+    if (isAndroid() && this.editableTarget(event.target)) return;
     event.preventDefault();
     this.dismiss();
     const target = this.editableTarget(event.target);
@@ -420,6 +436,44 @@ export class EditorSpellingComponent {
     const item = selected || misspelling || spellingAtPoint(spellingRanges(target, () => false), x, y);
     if (item) this.showMenu(item, !!misspelling && misspelling.word === item.word, x, y);
   };
+
+  @HostListener('window:libria-word-action', ['$event'])
+  onAndroidWordAction(event: Event) {
+    if (!(event instanceof CustomEvent)) return;
+    if (event.detail !== 'spelling' && event.detail !== 'synonyms') return;
+    if (this.openSelectedWord(event.detail === 'synonyms')) event.preventDefault();
+  }
+
+  openSelectedWord(synonyms: boolean): boolean {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return false;
+    const anchor = selection.anchorNode;
+    const element = this.editableTarget(anchor instanceof Element ? anchor : anchor?.parentElement ?? null);
+    const item = element && this.selectionItem(element);
+    if (!item) return false;
+    this.dismiss();
+    this.error.set(false);
+    this.menu.set({ item, misspelled: false, x: 0, y: 0, mobile: true, checking: !synonyms });
+    if (synonyms) {
+      this.openLookup();
+    } else {
+      void this.spelling.loadDictionary(this.store.domLang()).then(engine => {
+        const menu = this.menu();
+        if (menu?.item !== item) return;
+        this.engine.set(engine);
+        const word = item.word.trim();
+        const misspelled = /^\p{L}+(?:[-’']\p{L}+)*$/u.test(word) &&
+          !this.ignored().has(word) && !engine.correct(word);
+        this.menu.set({ ...menu, checking: false, misspelled });
+      }).catch(() => {
+        const menu = this.menu();
+        if (menu?.item !== item) return;
+        this.error.set(true);
+        this.menu.set({ ...menu, checking: false });
+      });
+    }
+    return true;
+  }
 
   openLookup() {
     const item = this.menu()?.item;

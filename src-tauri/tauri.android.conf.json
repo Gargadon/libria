@@ -1,0 +1,15 @@
+{
+  "identifier": "com.bi.libria",
+  "build": {
+    "beforeDevCommand": "node node_modules/@angular/cli/bin/ng.js serve --host 0.0.0.0 --port 4300",
+    "beforeBuildCommand": "bun run build"
+  },
+  "app": {
+    "windows": [{ "label": "main", "title": "Libria", "create": true }]
+  },
+  "bundle": {
+    "resources": [],
+    "fileAssociations": [],
+    "android": { "minSdkVersion": 26 }
+  }
+}

@@ -206,7 +206,7 @@
         </div>
       </div>
     }
-    <div class="sb__row">
+    <div class="sb__row" [style.display]="android ? 'none' : null">
       <div class="sb__label">{{ 'sidebar.pdfx' | translate }}</div>
       <div class="sb__radio">
         <button

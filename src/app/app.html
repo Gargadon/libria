@@ -1,9 +1,12 @@
 <div class="app" spellcheck="false"
+     [attr.data-workspace]="layout.mode()"
+     [class.app--compact]="layout.compact()"
+     [class.app--touch]="layout.touch()"
      [class.app--modern]="store.personalConfig().interfaceStyle === 'modern'"
      [class.app--dark]="store.tweaks.mode() === 'dark'"
      [class.app--sb-right]="store.tweaks.sidebar() === 'right'"
-     [class.app--pv-closed]="!store.ui.previewOpen()"
-     [class.app--zen]="store.ui.zenMode()"
+     [class.app--pv-closed]="!store.previewVisible()"
+     [class.app--zen]="store.zenMode()"
      [class.font-lora]="store.tweaks.bookFont() === 'lora'"
      [class.font-spectral]="store.tweaks.bookFont() === 'spectral'"
      [class.font-eb-garamond]="store.tweaks.bookFont() === 'eb-garamond'"
@@ -16,7 +19,7 @@
   @if (recovery.visible()) { <app-recovery-modal></app-recovery-modal> }
   @if (review.visible()) { <app-review-modal></app-review-modal> }
   @if (recovery.error()) { <p role="alert">{{ 'recovery.error' | translate }}</p> }
-  <app-topbar (aboutRequested)="showAbout.set(true)" (settingsRequested)="settings.open()"></app-topbar>
+  <app-topbar (notesRequested)="openBlockNotes()" (aboutRequested)="showAbout.set(true)" (settingsRequested)="settings.open()"></app-topbar>
   <app-settings-modal #settings></app-settings-modal>
   @if (drive.visible()) { <app-google-drive-modal></app-google-drive-modal> }
   
@@ -24,7 +27,7 @@
     <app-outline></app-outline>
   }
   <div class="layout" [class.layout--outline-hidden]="store.ui.activeNav() === 'outline'" [class.layout--empty]="!store.book()"
-       [class.layout--sb-closed]="!store.ui.sidebarOpen()"
+       [class.layout--sb-closed]="!store.sidebarVisible()"
        [style.--pv-width.px]="store.personalConfig().previewWidth">
     @if (store.book()) {
       <div class="layout__side">
@@ -40,7 +43,7 @@
         <app-editor></app-editor>
       </div>
 
-      @if (store.ui.previewOpen() && !store.ui.zenMode()) {
+      @if (store.previewVisible() && !store.zenMode()) {
         <div class="resizer" (mousedown)="startResizing($event)"></div>
 
         <div class="layout__pv">
@@ -52,6 +55,23 @@
       <app-welcome></app-welcome>
     }
   </div>
+
+  @if (layout.mode() === 'phone' && store.book() && store.ui.activeNav() !== 'outline') {
+    <nav class="mobile-nav" [attr.aria-label]="'topbar.mainMenu' | translate">
+      <button type="button" [attr.aria-pressed]="store.sidebarVisible()" (click)="store.setNav('manuscript')">
+        <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>{{ 'topbar.manuscript' | translate }}
+      </button>
+      <button type="button" [attr.aria-pressed]="layout.pane() === 'editor'" (click)="layout.pane.set('editor')">
+        <span class="material-symbols-outlined" aria-hidden="true">edit</span>{{ 'settings.editor' | translate }}
+      </button>
+      <button type="button" (click)="openBlockNotes()">
+        <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>{{ 'editor.viewNotes' | translate }}
+      </button>
+      <button type="button" [attr.aria-pressed]="store.previewVisible()" (click)="store.togglePreview()">
+        <span class="material-symbols-outlined" aria-hidden="true">visibility</span>{{ 'topbar.view' | translate }}
+      </button>
+    </nav>
+  }
 
   @if (store.book() && store.ui.showTweaks()) {
     <app-tweaks-panel title="Tweaks"></app-tweaks-panel>

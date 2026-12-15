@@ -1,4 +1,6 @@
-import { Component, inject, effect, signal, HostListener, ChangeDetectionStrategy, NgZone } from '@angular/core';
+import { isAndroid, setAndroidWelcomeAds } from '../android';
+import { AdaptiveLayout } from './services/adaptive-layout.service';
+import { viewChild, Component, inject, effect, signal, HostListener, ChangeDetectionStrategy, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import { BookStore } from './store/book.store';
@@ -47,10 +49,52 @@ import { environment } from '../environments/environment';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
+  readonly layout = inject(AdaptiveLayout);
+  private readonly editor = viewChild(EditorComponent);
+  private readonly topbar = viewChild(TopbarComponent);
+
+  @HostListener('window:libria-back', ['$event'])
+  onAndroidBack(event: Event) {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+    const menu = this.topbar();
+    const notes = this.editor()?.notes;
+    const modalClose = document.querySelector<HTMLButtonElement>('.modal-backdrop .modal__close');
+    if (dialog) {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+    } else if (modalClose) modalClose.click();
+    else if (notes?.showNoteDialog()) notes.closeNoteDialog();
+    else if (this.showAbout()) this.showAbout.set(false);
+    else if (menu?.showExitModal()) menu.cancelExit();
+    else if (menu?.showSaveLocation()) menu.showSaveLocation.set(false);
+    else if (menu?.openMenu()) menu.closeMenu();
+    else if (menu?.menuExpanded()) menu.menuExpanded.set(false);
+    else if (this.store.zenMode()) this.store.toggleZenMode();
+    else if (this.store.ui.activeNav() === 'outline') this.store.setNav('manuscript');
+    else if (this.layout.pane() !== 'editor') this.layout.pane.set('editor');
+    else return;
+    event.preventDefault();
+  }
+
+
+  openBlockNotes() {
+    const editor = this.editor();
+    const chapter = this.store.activeChapter();
+    if (!editor || !chapter?.body.length) return;
+    const current = editor.focusedBlockIndex();
+    const first = chapter.body.findIndex(block => block.type === 'p' || block.type === 'first-p');
+    const index = current >= 0 && current < chapter.body.length ? current : Math.max(0, first);
+    this.layout.pane.set('editor');
+    editor.notes.addNoteToBlock(chapter.id, index);
+  }
+
   readonly recovery = inject(RecoveryService);
   readonly review = inject(ReviewService);
   readonly drive = inject(GoogleDriveService);
   readonly store = inject(BookStore);
+
+  private readonly welcomeAds = effect(() => {
+    setAndroidWelcomeAds(!this.store.book() && !this.drive.visible() && !this.recovery.visible() && !this.showAbout());
+  });
   readonly fileService = inject(FileService);
   readonly translate = inject(TranslateService);
   private readonly autosave = inject(AutosaveService);
@@ -76,6 +120,8 @@ export class App {
 
   @HostListener('document:contextmenu', ['$event'])
   onContextMenu(event: MouseEvent) {
+    if ((isAndroid() || this.layout.touch()) && event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable=true]')) return;
     event.preventDefault();
   }
   updateVersion = signal<DesktopUpdate | null>(null);
@@ -160,11 +206,11 @@ export class App {
       }
       return;
     }
-    if (event.key === 'F11') {
+    if (event.key === 'F11' && !this.layout.compact()) {
       event.preventDefault();
       if (this.store.book()) this.store.toggleZenMode();
     }
-    if (event.key === 'Escape' && this.store.ui.zenMode()) {
+    if (event.key === 'Escape' && this.store.zenMode()) {
       this.store.toggleZenMode();
     }
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'p') {

@@ -65,11 +65,12 @@ describe('writing notebook', () => {
     store.addChapter('chapter');
     const second = store.activeChapter()!;
     store.updateChapterBlock(second.id, 1, 'Dos');
-    panel.move(panel.scenes()[1], panel.scenes()[0]);
-    expect(store.chapters()[0].body.map((b) => b.text)).toContain('Uno');
-    expect(store.chapters()[1].body.map((b) => b.text)).not.toContain('Uno');
+    const [source, destination] = panel.scenes();
+    panel.move(source, destination);
+    expect(store.chapters()[1].body.map((b) => b.text)).toContain('Uno');
+    expect(store.chapters()[0].body.map((b) => b.text)).not.toContain('Uno');
     expect(store.notes()[0].chapterId).toBe(second.id);
-    expect(store.chapters()[0].footnotes![0].content).toBe('Footnote');
+    expect(store.chapters()[1].footnotes![0].content).toBe('Footnote');
     panel.switch('event');
     panel.nb.add('event', { date: '1980-01-01' });
     expect(panel.rows().map((e) => e.date)).toEqual(['1980-01-01', '1998-01-01']);

@@ -152,8 +152,8 @@ import { NoteRole, NoteStatus } from '../../models/book.models';
     }
 
     .ncm {
-      width: 440px;
-      max-height: 80vh;
+      width: min(440px, calc(100vw - 24px));
+      max-height: min(80vh, calc(100dvh - 24px));
       display: flex;
       flex-direction: column;
       background: var(--paper);
@@ -445,6 +445,12 @@ import { NoteRole, NoteStatus } from '../../models/book.models';
       gap: 8px;
     }
 
+    .ncm__input-name, .ncm__textarea { min-width: 0; }
+    @media (max-width: 480px) {
+      .ncm-backdrop .ncm { max-height: calc(100dvh - 24px); overflow-y: auto; }
+      .ncm .ncm__x, .ncm .ncm__send-btn { min-width: 44px; min-height: 44px; }
+      .ncm .ncm__input-name, .ncm .ncm__select-role, .ncm .ncm__textarea { font-size: 16px; min-height: 44px; }
+    }
     .ncm__input-name {
       flex: 1;
       font-size: 12px;

@@ -1,3 +1,5 @@
+import { isAndroid } from '../../../android';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import { Component, inject, signal, computed, HostListener, ChangeDetectionStrategy, DestroyRef, output, NgZone, Injector, afterNextRender } from '@angular/core';
 import { BookStore } from '../../store/book.store';
 import { FileService } from '../../services/file.service';
@@ -8,6 +10,7 @@ import { RecoveryService } from '../../services/recovery.service';
 import { ReviewService } from '../../services/review.service';
 import { GoogleDriveService } from '../../services/google-drive.service';
 import { ImportService } from '../../services/import.service';
+import { AdaptiveLayout } from '../../services/adaptive-layout.service';
 import { ChapterKind, ChapterTemplateId } from '../../models/book.models';
 
 type TopbarMenu = 'file' | 'edit' | 'view' | 'tools' | 'help';
@@ -26,7 +29,26 @@ type TopbarMenu = 'file' | 'edit' | 'view' | 'tools' | 'help';
           </div>
           <div class="tb__brandN">Libria</div>
         </div>
-        <nav class="tb__menu-bar" [attr.aria-label]="'topbar.mainMenu' | translate">
+        @if (layout.compact()) {
+          <button type="button" class="tb__icon" [attr.aria-label]="'topbar.mainMenu' | translate"
+            [attr.aria-expanded]="menuExpanded()" (click)="togglePhoneMenu($event)">
+            <span aria-hidden="true" style="font-size: 22px">{{ menuExpanded() ? '×' : '☰' }}</span>
+          </button>
+        }
+        @if (layout.mode() === 'tablet' && store.book() && store.ui.activeNav() !== 'outline') {
+          <button type="button" class="tb__icon" [attr.title]="'topbar.manuscript' | translate"
+            [attr.aria-label]="'topbar.manuscript' | translate"
+            [attr.aria-pressed]="store.sidebarVisible() && store.ui.activeNav() === 'manuscript'"
+            [class.tb__icon--on]="store.sidebarVisible() && store.ui.activeNav() === 'manuscript'"
+            (click)="store.sidebarVisible() && store.ui.activeNav() === 'manuscript' ? store.closeSidebar() : store.setNav('manuscript')">
+            <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+          </button>
+          <button type="button" class="tb__icon" [attr.title]="'editor.viewNotes' | translate"
+            [attr.aria-label]="'editor.viewNotes' | translate" (click)="notesRequested.emit()">
+            <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+          </button>
+        }
+        <nav class="tb__menu-bar" [class.tb__menu-bar--open]="menuExpanded()" [attr.aria-label]="'topbar.mainMenu' | translate">
           @for (menu of menus; track menu.id) {
             <div class="tb__menu" (focusout)="onMenuBlur(menu.id, $event)">
               <button type="button" class="tb__menu-trigger" #trigger
@@ -117,16 +139,18 @@ type TopbarMenu = 'file' | 'edit' | 'view' | 'tools' | 'help';
                       <ng-container *ngTemplateOutlet="panels; context: { items: viewPanels }"></ng-container>
                       <hr />
                       <button type="button" class="tb__menu-action" [disabled]="!store.book()"
-                        [class.tb__menu-action--on]="store.ui.previewOpen()" [attr.aria-pressed]="store.ui.previewOpen()"
+                        [class.tb__menu-action--on]="store.previewVisible()" [attr.aria-pressed]="store.previewVisible()"
                         (click)="store.togglePreview()">
                         <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                         <span>{{ 'topbar.preview' | translate }}</span>
                       </button>
-                      <button type="button" class="tb__menu-action" [disabled]="!store.book()"
-                        (click)="store.toggleZenMode()">
-                        <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
-                        <span>{{ 'topbar.zenMode' | translate }}</span>
-                      </button>
+                      @if (!layout.compact()) {
+                        <button type="button" class="tb__menu-action" [disabled]="!store.book()"
+                          (click)="store.toggleZenMode()">
+                          <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
+                          <span>{{ 'topbar.zenMode' | translate }}</span>
+                        </button>
+                      }
                     }
                     @case ('tools') {
                       <button id="menu-add-trigger" type="button" class="tb__menu-action tb__add-toggle" [disabled]="!store.book()"
@@ -208,9 +232,9 @@ type TopbarMenu = 'file' | 'edit' | 'view' | 'tools' | 'help';
             </button>
           }
           <button type="button" class="tb__icon tb__preview" [attr.title]="'topbar.preview' | translate"
-            [attr.aria-label]="'topbar.preview' | translate" [attr.aria-pressed]="store.ui.previewOpen()"
-            [class.tb__icon--on]="store.ui.previewOpen()" (click)="store.togglePreview()">
-            <span class="material-symbols-outlined" aria-hidden="true">{{ store.ui.previewOpen() ? 'visibility' : 'visibility_off' }}</span>
+            [attr.aria-label]="'topbar.preview' | translate" [attr.aria-pressed]="store.previewVisible()"
+            [class.tb__icon--on]="store.previewVisible()" (click)="store.togglePreview()">
+            <span class="material-symbols-outlined" aria-hidden="true">{{ store.previewVisible() ? 'visibility' : 'visibility_off' }}</span>
           </button>
         <div class="tb__pomodoro-widget" (click)="$event.stopPropagation()" (keydown.escape)="dismissMenu($event, timerButton)">
           <button #timerButton type="button" class="tb__pomodoro-btn"
@@ -301,7 +325,7 @@ type TopbarMenu = 'file' | 'edit' | 'view' | 'tools' | 'help';
     <ng-template #panels let-items="items">
       @for (panel of items; track panel.id) {
         <button type="button" class="tb__menu-action" [disabled]="!store.book()"
-          [class.tb__menu-action--on]="store.ui.sidebarOpen() && store.ui.activeNav() === panel.id"
+          [class.tb__menu-action--on]="store.sidebarVisible() && store.ui.activeNav() === panel.id"
           (click)="store.setNav(panel.id)">
           <span class="material-symbols-outlined" aria-hidden="true">{{ panel.icon }}</span>
           <span>{{ panel.label | translate }}</span>
@@ -341,6 +365,8 @@ export class TopbarComponent {
   readonly recovery = inject(RecoveryService);
   readonly review = inject(ReviewService);
   readonly store = inject(BookStore);
+  readonly layout = inject(AdaptiveLayout);
+  readonly menuExpanded = signal(false);
   readonly drive = inject(GoogleDriveService);
   readonly fileService = inject(FileService);
   readonly translate = inject(TranslateService);
@@ -361,7 +387,14 @@ export class TopbarComponent {
 
   @HostListener('document:click')
   onDocumentClick() {
+    this.menuExpanded.set(false);
     this.closeMenu();
+  }
+
+  togglePhoneMenu(event: MouseEvent) {
+    event.stopPropagation();
+    this.closeMenu();
+    this.menuExpanded.update(open => !open);
   }
 
   newDoc() {
@@ -569,9 +602,9 @@ export class TopbarComponent {
   }
 
   addElement(kind: ChapterKind, template?: ChapterTemplateId) {
+    this.store.setNav('manuscript');
     if (template) this.store.addChapterFromTemplate(template);
     else this.store.addChapter(kind);
-    this.store.setNav('manuscript');
   }
 
   onImportFile(input: HTMLInputElement) {
@@ -581,6 +614,7 @@ export class TopbarComponent {
   }
 
   readonly openMenu = signal<TopbarMenu | 'pomodoro' | null>(null);
+  readonly notesRequested = output<void>();
   readonly aboutRequested = output<void>();
   readonly settingsRequested = output<void>();
   readonly isDesktop = !!window.desktopAPI;
@@ -594,6 +628,7 @@ export class TopbarComponent {
   async openManual(): Promise<void> {
     const url = 'https://www.getlibria.org/docs/';
     if (window.desktopAPI) await window.desktopAPI.openExternal(url);
+    else if (isAndroid()) await openUrl(url);
     else window.open(url, '_blank', 'noopener,noreferrer');
   }
 

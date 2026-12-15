@@ -1,7 +1,7 @@
 {
   "name": "libria",
-  "version": "2.6.0",
-  "edition": "Rowling",
+  "version": "3.0.0-alpha.1",
+  "edition": "Calvino",
   "description": "Aplicación para la creación y maquetación de libros",
   "author": {
     "name": "David Kantun",
@@ -29,6 +29,10 @@
     "download:gs:win": "node scripts/download-ghostscript.mjs win",
     "version:sync": "node scripts/sync-version.mjs",
     "tauri": "bun run version:sync && tauri",
+    "android:studio": "node scripts/android.mjs studio",
+    "android:dev": "node scripts/android.mjs dev",
+    "android:apk": "node scripts/android.mjs apk",
+    "android:bundle": "node scripts/android.mjs bundle",
     "tauri:dev": "bun run version:sync && tauri dev",
     "tauri:build": "bun run version:sync && tauri build",
     "vosk:prepare": "node scripts/prepare-vosk.mjs",

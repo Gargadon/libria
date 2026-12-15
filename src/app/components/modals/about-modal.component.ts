@@ -1,3 +1,5 @@
+import { isAndroid } from '../../../android';
+import { arch } from '@tauri-apps/plugin-os';
 import { Component, input, output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CommonModule } from '@angular/common';
@@ -66,9 +68,11 @@ import packageJson from '../../../../package.json';
           </div>
 
           <div class="about__actions">
+            @if (platform !== 'Android') {
             <button class="about__btn about__btn--secondary" [disabled]="checking() || phase() === 'downloading' || phase() === 'installing'" (click)="checkRequested.emit()">
               {{ checking() ? 'Buscando…' : ('about.checkForUpdates' | translate) }}
             </button>
+            }
             @if (update()) {
               <button class="about__btn" [disabled]="phase() === 'downloading' || phase() === 'installing'" (click)="updateRequested.emit()">
                 {{ phase() === 'ready' ? 'Instalar y reiniciar' : phase() === 'downloading' ? 'Descargando…' : phase() === 'installing' ? 'Instalando…' : 'Descargar' }}
@@ -277,11 +281,12 @@ export class AboutModalComponent {
   readonly translate = inject(TranslateService);
   
   readonly platform = (() => {
+    if (isAndroid()) return 'Android';
     const raw = (window as any).desktopAPI?.platform ?? 'web';
     return ({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' } as Record<string, string>)[raw] ?? raw;
   })();
   
-  readonly arch = (window as any).desktopAPI?.arch ?? 'unknown';
+  readonly arch = isAndroid() ? arch() : (window as any).desktopAPI?.arch ?? 'unknown';
   readonly environment = environment;
   readonly editionName = `${environment.edition} Edition`;
 

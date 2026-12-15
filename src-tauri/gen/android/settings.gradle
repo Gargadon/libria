@@ -1,0 +1,29 @@
+include ':app'
+
+apply from: 'tauri.settings.gradle'
+
+// Tauri 2 currently requests the standalone Kotlin Android plugin. Use AGP's
+// built-in Kotlin without writing to Cargo's registry or changing Tauri sources.
+rootProject.children.findAll { it.name.startsWith('tauri-') }.each { module ->
+    def upstream = module.projectDir
+    def script = new File(upstream, 'build.gradle.kts').getText('UTF-8')
+    if (script.contains('id("org.jetbrains.kotlin.android")')) {
+        def local = file(".tauri/modules/${module.name}")
+        local.mkdirs()
+        def source = upstream.absolutePath.replace('\\', '/').replace('$', '\\$').replace('"', '\\"')
+        def adapted = script.replace('id("org.jetbrains.kotlin.android")', '')
+            .replace('JavaVersion.VERSION_1_8', 'JavaVersion.VERSION_17')
+            .replace('JvmTarget.JVM_1_8', 'JvmTarget.JVM_17')
+            .replace('"consumer-rules.pro"', '"' + source + '/consumer-rules.pro"')
+        adapted += """
+android.sourceSets.configureEach {
+    setRoot("$source/src/\$name")
+}
+"""
+        def output = new File(local, 'build.gradle.kts')
+        if (!output.exists() || output.getText('UTF-8') != adapted) {
+            output.setText(adapted, 'UTF-8')
+        }
+        module.projectDir = local
+    }
+}

@@ -1,5 +1,5 @@
 <app-editor-spelling #spelling (correction)="applySpellingCorrection($event)"></app-editor-spelling>
-@if (store.ui.zenMode()) {
+@if (store.zenMode()) {
   <button
     type="button"
     class="ed__zen-exit"
@@ -13,7 +13,8 @@
 }
 
 @if (store.activeChapter(); as chapter) {
-  <main class="ed">
+  <main class="ed" [class.ed--editing]="editingFocus() || (android && !!selectionToolbar())"
+    (focusin)="updateEditingFocus($event.target)" (focusout)="updateEditingFocus($event.relatedTarget)">
     @if (hoverMention(); as info) {
       <aside class="ed__mention" [style.left]="'min(' + info.x + 'px, 100vw - 255px)'"
         [style.top]="'min(' + (info.y+16) + 'px, 100vh - 165px)'">
@@ -21,7 +22,7 @@
         <div>{{info.content}}</div>
       </aside>
     }
-    @if (selectionToolbar(); as toolbar) {
+    @if (!android && selectionToolbar(); as toolbar) {
       <div
         class="ed__selection-toolbar"
         [style.left.px]="toolbar.left"
@@ -66,7 +67,38 @@
         <span class="ed__sep">›</span>
         <span class="ed__current">{{ chapter.title }}</span>
       </div>
-      <div class="ed__tools">
+      <div class="ed__tools" (mousedown)="preserveTouchSelection($event)">
+        @if (android && selectionToolbar()) {
+          <button type="button" class="ed__t" [attr.title]="'spellcheck.title' | translate"
+            [attr.aria-label]="'spellcheck.title' | translate" (click)="spelling.openSelectedWord(false)">
+            <span class="material-symbols-outlined" aria-hidden="true">spellcheck</span>
+          </button>
+          <button type="button" class="ed__t" [attr.title]="'thesaurus.open' | translate"
+            [attr.aria-label]="'thesaurus.open' | translate" (click)="spelling.openSelectedWord(true)">
+            <span class="material-symbols-outlined" aria-hidden="true">dictionary</span>
+          </button>
+          @for (kind of ['scrap', 'mention']; track kind) {
+            <button type="button" class="ed__t" [title]="('nb.' + kind) | translate"
+              [attr.aria-label]="('nb.' + kind) | translate" (click)="captureSelection(kind === 'scrap' ? 'scrap' : 'mention')">
+              <span class="material-symbols-outlined" aria-hidden="true">{{ kind === 'scrap' ? 'content_copy' : 'link' }}</span>
+            </button>
+          }
+          <span class="ed__tsep"></span>
+        }
+        @if (layout.compact() && activeBlockType() && activeBlockType() !== 'conversation') {
+          <select class="mobile-type" [value]="activeBlockType()" [attr.aria-label]="'editor.blockParagraph' | translate"
+            (change)="onTypeChange(chapter.id, focusedBlockIndex(), $event)">
+            <option value="p">{{ 'editor.blockParagraph' | translate }}</option>
+            <option value="first-p">{{ 'editor.blockFirstP' | translate }}</option>
+            <option value="chapter-title">{{ 'editor.blockChapterTitle' | translate }}</option>
+            <option value="h2">{{ 'editor.blockH2' | translate }}</option>
+            <option value="h3">{{ 'editor.blockH3' | translate }}</option>
+            <option value="blockquote">{{ 'editor.blockQuote' | translate }}</option>
+            <option value="epigraph">{{ 'editor.blockEpigraph' | translate }}</option>
+            <option value="verse">{{ 'editor.blockVerse' | translate }}</option>
+            <option value="code">{{ 'editor.blockCode' | translate }}</option>
+          </select>
+        }
         <button type="button" class="ed__t ed__record" data-dictation-control
           [class.ed__t--on]="dictation.state() !== 'idle'"
           [attr.aria-pressed]="dictation.state() !== 'idle'"
@@ -821,7 +853,7 @@
 
     @if (dictation.message() || dictation.state() !== 'idle') {
       <div class="ed__dictation-status" role="status">
-        <span>{{ (dictation.message() || ('dictation.' + dictation.state())) | translate }}</span>
+        <span>{{ (dictation.message() || ('dictation.' + dictation.state())) | translate:{ progress: dictation.progress() } }}</span>
         @if (dictation.interim()) { <span class="ed__dictation-preview">{{ dictation.interim() }}</span> }
       </div>
     }

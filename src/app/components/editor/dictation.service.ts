@@ -1,3 +1,4 @@
+import { androidDictation, isAndroid } from '../../../android';
 import { Injectable, OnDestroy, signal } from '@angular/core';
 
 export interface RecognitionResultEvent {
@@ -23,13 +24,15 @@ type SpeechWindow = Window & {
 
 @Injectable()
 export class DictationService implements OnDestroy {
-  readonly state = signal<'idle' | 'starting' | 'loading' | 'listening' | 'stopping'>('idle');
+  readonly state = signal<'idle' | 'starting' | 'downloading' | 'loading' | 'listening' | 'stopping'>('idle');
   readonly message = signal('');
   readonly interim = signal('');
+  readonly progress = signal(0);
   private nativeSession: string | null = null;
   private recognition: Recognition | null = null;
 
-  get local(): boolean { return !!window.desktopAPI?.dictationStart; }
+  private get nativeApi() { return isAndroid() ? androidDictation : window.desktopAPI; }
+  get local(): boolean { return !!this.nativeApi?.dictationStart; }
 
   get supported(): boolean {
     if (this.local) return true;
@@ -96,7 +99,7 @@ export class DictationService implements OnDestroy {
   }
 
   private startLocal(lang: string, insert: (text: string) => void): void {
-    const api = window.desktopAPI!;
+    const api = this.nativeApi!;
     const id = crypto.randomUUID();
     this.nativeSession = id;
     this.state.set('starting');
@@ -105,6 +108,10 @@ export class DictationService implements OnDestroy {
     void api.dictationStart(id, lang, event => {
       if (this.nativeSession !== id) return;
       switch (event.type) {
+        case 'downloading':
+          this.progress.set(event.progress ?? 0);
+          this.state.set('downloading');
+          break;
         case 'loading': this.state.set('loading'); break;
         case 'listening': this.state.set('listening'); break;
         case 'partial': this.interim.set(event.text ?? ''); break;
@@ -127,7 +134,7 @@ export class DictationService implements OnDestroy {
 
   private localError(code?: string): void {
     const known = ['language', 'platform', 'busy',
-      'runtime', 'model', 'microphone', 'overloaded', 'resources'];
+      'runtime', 'model', 'download', 'permission', 'microphone', 'overloaded', 'resources'];
     this.message.set(`dictation.${code && known.includes(code) ? code : 'failed'}`);
   }
 
@@ -144,7 +151,7 @@ export class DictationService implements OnDestroy {
       if (this.state() !== 'listening') { this.abort(); return; }
       const id = this.nativeSession;
       this.state.set('stopping');
-      void window.desktopAPI!.dictationStop(id, false).catch(() => {
+      void this.nativeApi!.dictationStop(id, false).catch(() => {
         if (this.nativeSession !== id) return;
         this.message.set('dictation.failed');
         this.abort();
@@ -160,7 +167,7 @@ export class DictationService implements OnDestroy {
   abort(): void {
     const id = this.nativeSession;
     this.nativeSession = null;
-    if (id) void window.desktopAPI!.dictationStop(id, true).catch(() => {});
+    if (id) void this.nativeApi!.dictationStop(id, true).catch(() => {});
     const recognition = this.recognition;
     this.recognition = null;
     this.state.set('idle');

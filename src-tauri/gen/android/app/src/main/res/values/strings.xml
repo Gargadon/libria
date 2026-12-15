@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">"Libria"</string>
+    <string name="main_activity_title">"Libria"</string>
+    <string name="admob_explanation">Advertising helps fund Libria’s development and maintenance.</string>
+    <string name="admob_privacy">Ad privacy options</string>
+    <string name="word_spelling">Spelling</string>
+    <string name="word_synonyms">Synonyms</string>
+</resources>

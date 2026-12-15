@@ -7,6 +7,7 @@ import { AssetService } from '../services/asset.service';
 import { CustomThemesService } from '../services/custom-themes.service';
 import { environment } from '../../environments/environment';
 import { migrateLibriaDocument, validateLibriaDocument, withBlockIds } from '../utils/document-validator';
+import { AdaptiveLayout } from '../services/adaptive-layout.service';
 import { Entry } from '../models/notebook';
 import { createId } from '../utils/ids';
 import { localWritingDate } from '../utils/writing-date';
@@ -49,6 +50,7 @@ export interface BookState {
     zenMode: boolean;
     activeNav: 'manuscript' | 'styles' | 'layout' | 'export' | 'metadata' | 'search' | 'outline' | 'dictionary' | 'attachments' | 'productivity' | 'worldbuilding' | 'notebook';
     focusBlockIndex: number | null;
+    focusNewProject: boolean;
   };
   exportPrefs: {
     includeCover: boolean;
@@ -140,6 +142,7 @@ const initialState: BookState = {
     zenMode: false,
     activeNav: 'manuscript' as 'manuscript' | 'styles' | 'layout' | 'metadata' | 'export' | 'search' | 'outline' | 'dictionary' | 'attachments' | 'productivity' | 'worldbuilding' | 'notebook',
     focusBlockIndex: null,
+    focusNewProject: false,
   },
   exportPrefs: {
     includeCover: true,
@@ -199,10 +202,22 @@ function calculateReadMin(words: number): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
+const sectionOrder: Record<ChapterKind, number> = { front: 0, chapter: 1, back: 2 };
+
+function sectionEnd(chapters: Chapter[], kind: ChapterKind): number {
+  for (let index = chapters.length - 1; index >= 0; index--) {
+    if (sectionOrder[chapters[index].kind] <= sectionOrder[kind]) return index + 1;
+  }
+  return 0;
+}
+
 export const BookStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
-  withComputed((state) => ({
+  withComputed((state, layout = inject(AdaptiveLayout)) => ({
+    previewVisible: computed(() => layout.compact() ? layout.pane() === 'preview' : state.ui.previewOpen()),
+    zenMode: computed(() => !layout.compact() && state.ui.zenMode()),
+    sidebarVisible: computed(() => layout.compact() ? layout.pane() === 'sidebar' : state.ui.sidebarOpen()),
     activeChapter: computed(() => 
       state.chapters().find(c => c.id === state.activeChapterId())
     ),
@@ -286,7 +301,7 @@ export const BookStore = signalStore(
       return lang;
     })
   })),
-  withMethods((store) => ({
+  withMethods((store, layout = inject(AdaptiveLayout)) => ({
     markAsDirty() { patchState(store, { isDirty: true }); },
     saveSnapshot(mentions?: Entry[]) {
       patchState(store, (state) => {
@@ -346,6 +361,7 @@ export const BookStore = signalStore(
     loadDocument(doc: LibriaDocument, assetService: AssetService) {
       const migrated = migrateLibriaDocument(doc);
       validateLibriaDocument(migrated);
+      layout.pane.set('editor');
       assetService.load(migrated.assets || {});
       const { mode, sidebar, spellcheck } = store.personalConfig();
       patchState(store, {
@@ -378,6 +394,7 @@ export const BookStore = signalStore(
       });
     },
     createNewProject(imported?: { title: string; chapters: Chapter[] }) {
+      layout.pane.set('editor');
       const author = store.personalConfig().userName;
       const lang = store.personalConfig().language;
       const newProjectLabels: Record<string, { title: string; chapter: string; docLang: string }> = {
@@ -433,21 +450,29 @@ export const BookStore = signalStore(
         isDirty: true,
         past: [],
         future: [],
-        ui: initialState.ui
+        ui: imported ? initialState.ui : {
+          ...initialState.ui,
+          focusBlockIndex: firstChapter.body.findIndex(block => block.type === 'p'),
+          focusNewProject: true,
+        }
       });
     },
     setNav(nav: BookState['ui']['activeNav']) {
+      if (layout.compact()) layout.pane.set('sidebar');
       patchState(store, (state) => ({
-        ui: { ...state.ui, activeNav: nav, showStyles: nav === 'styles', sidebarOpen: true }
+        ui: { ...state.ui, activeNav: nav, showStyles: nav === 'styles', sidebarOpen: layout.compact() ? state.ui.sidebarOpen : true }
       }));
     },
     closeSidebar() {
+      if (layout.compact()) return layout.pane.set('editor');
       patchState(store, (state) => ({ ui: { ...state.ui, sidebarOpen: false } }));
     },
     toggleZenMode() {
+      if (layout.compact()) return;
       patchState(store, (state) => ({ ui: { ...state.ui, zenMode: !state.ui.zenMode } }));
     },
     togglePreview() {
+      if (layout.compact()) return layout.pane.update(pane => pane === 'preview' ? 'editor' : 'preview');
       patchState(store, (state) => ({ ui: { ...state.ui, previewOpen: !state.ui.previewOpen } }));
     },
     updateUi(ui: Partial<BookState['ui']>) {
@@ -639,9 +664,11 @@ export const BookStore = signalStore(
       });
     },
     setActiveChapter(id: string) {
+      layout.pane.set('editor');
       patchState(store, { activeChapterId: id });
     },
     goToSearchResult(chapterId: string, blockIndex: number) {
+      layout.pane.set('editor');
       patchState(store, {
         activeChapterId: chapterId,
         ui: { ...store.ui(), activeNav: 'manuscript', focusBlockIndex: blockIndex }
@@ -649,7 +676,7 @@ export const BookStore = signalStore(
     },
     clearFocusBlock() {
       patchState(store, (state) => ({
-        ui: { ...state.ui, focusBlockIndex: null }
+        ui: { ...state.ui, focusBlockIndex: null, focusNewProject: false }
       }));
     },
     markAsSaved() {
@@ -674,6 +701,7 @@ export const BookStore = signalStore(
       patchState(store, { notebook: entries, isDirty: true });
     },
     focusNotebookBlock(chapterId: string, index: number) {
+      if (layout.mode() === 'phone') layout.pane.set('editor');
       patchState(store, { activeChapterId: chapterId, ui: { ...store.ui(), focusBlockIndex: index } });
     },
     // Remap positional annotations by stable block identity, including across chapters.
@@ -738,6 +766,7 @@ export const BookStore = signalStore(
       patchState(store, { isExporting, exportStatus });
     },
     addChapter(kind: ChapterKind = 'chapter') {
+      layout.pane.set('editor');
       patchState(store, (state) => {
         const chapters = state.chapters;
         const lastChapter = [...chapters].reverse().find(c => c.kind === 'chapter');
@@ -753,13 +782,7 @@ export const BookStore = signalStore(
             ? [{ id: createId('blk'), type: 'chapter-title', text: untitledLabel(store.personalConfig().language) }, { id: createId('blk'), type: 'p', text: '' }]
             : [{ id: createId('blk'), type: 'p', text: '' }]
         };
-        let insertAt = chapters.length;
-        if (kind === 'front') {
-          insertAt = 0;
-        } else if (kind === 'chapter') {
-          const lastFront = [...chapters].reverse().find(c => c.kind === 'front');
-          insertAt = lastFront ? chapters.lastIndexOf(lastFront) + 1 : 0;
-        }
+        const insertAt = sectionEnd(chapters, kind);
         return {
           chapters: [
             ...chapters.slice(0, insertAt),
@@ -772,6 +795,7 @@ export const BookStore = signalStore(
       });
     },
     addChapterFromTemplate(templateId: ChapterTemplateId) {
+      layout.pane.set('editor');
       patchState(store, (state) => {
         const book = state.book;
         const lang = store.personalConfig().language;
@@ -830,8 +854,7 @@ export const BookStore = signalStore(
         };
 
         const chapters = state.chapters;
-        const lastFront = [...chapters].reverse().find(c => c.kind === 'front');
-        const insertAt = lastFront ? chapters.lastIndexOf(lastFront) + 1 : 0;
+        const insertAt = sectionEnd(chapters, 'front');
         return {
           chapters: [
             ...chapters.slice(0, insertAt),

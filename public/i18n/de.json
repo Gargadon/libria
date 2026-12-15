@@ -584,6 +584,8 @@
   "dictation.language": "Der Dienst unterstützt die Sprache dieses Buchs nicht.",
   "dictation.failed": "Diktat konnte nicht gestartet oder fortgesetzt werden. Versuche es erneut.",
   "dictation.startHintLocal": "Lokales Diktat ohne Internet starten.",
+  "dictation.downloading": "Diktiermodell wird heruntergeladen… {{progress}} %",
+  "dictation.download": "Das Modell konnte nicht heruntergeladen oder geprüft werden. Prüfe Verbindung und Speicherplatz.",
   "dictation.loading": "Diktiermodell wird geladen…",
   "dictation.platform": "Lokales Diktieren ist auf dieser Plattform nicht verfügbar.",
   "dictation.busy": "Das vorherige Diktat wird beendet. Versuche es in wenigen Sekunden erneut.",

@@ -1,10 +1,14 @@
 [package]
 name = "libria"
-version = "2.6.0"
+version = "3.0.0-alpha.1"
 description = "Creación y maquetación de libros"
 authors = ["David Kantun"]
 license = "AGPL-3.0-only"
 edition = "2021"
+
+[lib]
+name = "libria_lib"
+crate-type = ["cdylib", "rlib"]
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
@@ -17,21 +21,23 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-os = "2"
-tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["net", "io-util", "time", "sync", "process", "macros"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
-sha2 = "0.10"
-md-5 = "0.10"
-rand = "0.8"
 base64 = "0.22"
-aes-gcm = "0.10"
 hex = "0.4"
-tempfile = "3"
-regex = "1"
 url = "2"
+tempfile = "3"
+rand = "0.8"
+md-5 = "0.10"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "process", "macros"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri-plugin-single-instance = "2"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+aes-gcm = "0.10"
+regex = "1"
 semver = "1"
 fontdb = "0.24"
 

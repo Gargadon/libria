@@ -1,3 +1,4 @@
+import { nativeDrive } from './drive-api';
 import { isTauri, invoke, Channel } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -8,7 +9,7 @@ import { arch, platform } from '@tauri-apps/plugin-os';
 
 /** Install before Angular creates any services. Browser builds keep their web fallbacks. */
 export async function initializeDesktop(): Promise<void> {
-  if (!isTauri()) return;
+  if (!isTauri() || platform() === 'android') return;
   const menuListeners = new Set<(action: string) => void>();
   const closeListeners = new Set<() => void>();
   const fileListeners = new Set<(path: string) => void>();
@@ -20,7 +21,6 @@ export async function initializeDesktop(): Promise<void> {
   let reportUpdateResult = false;
   const desktopWindow = getCurrentWindow();
   let closing = false;
-  const drive = <T>(method: string, args: unknown[] = []) => invoke<T>('drive', { method, args });
   const api: DesktopAPI = {
     dictationStart: (id, lang, callback) => {
       const events = new Channel<DictationEvent>();
@@ -28,20 +28,7 @@ export async function initializeDesktop(): Promise<void> {
       return invoke('speech_start', { id, lang, events });
     },
     dictationStop: (id, abort) => invoke('speech_stop', { id, abort }),
-    driveStatus: () => drive('status'),
-    driveConnect: () => drive('connect'),
-    driveDisconnect: () => drive('disconnect'),
-    driveListFiles: (cursor, folderId, documentsOnly) => drive('listFiles', [cursor ?? null, folderId ?? 'root', !!documentsOnly]),
-    driveReadFile: (id, forceRemote) => drive('readFile', [id, !!forceRemote]),
-    driveFileMetadata: (id) => drive('fileMetadata', [id]),
-    drivePickFile: (mode) => drive('pickFile', [mode]),
-    driveWriteFile: (id, version, content, account) => drive('writeFile', [id, version, content, account]),
-    driveCreateFile: (name, content, folderId) => drive('createFile', [name, content, folderId ?? 'root']),
-    driveTrashFile: (id, account) => drive('trashFile', [id, account]),
-    driveCacheFile: (link, content) => drive('cacheFile', [link, content]),
-    driveCachedLink: (path) => drive('cachedLink', [path]),
-    driveCachedFiles: () => drive('cachedFiles'),
-    driveCancel: () => drive('cancel'),
+    ...nativeDrive,
     saveDialog: (defaultName, kind = 'document') => invoke('save_dialog', { defaultName, kind }),
     openDialog: (kind = 'document') => invoke('open_dialog', { kind }),
     writeFile: (filePath, content) => invoke('write_file', { filePath, content }),

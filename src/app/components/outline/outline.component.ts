@@ -22,7 +22,7 @@ export class OutlineComponent {
   });
 
   openChapter(id: string) {
-    this.store.setActiveChapter(id);
     this.store.setNav('manuscript');
+    this.store.setActiveChapter(id);
   }
 }

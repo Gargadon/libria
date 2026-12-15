@@ -1,9 +1,12 @@
+import { driveApi, readDriveCache } from '../../drive-api';
+import { isAndroid } from '../../android';
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { FileService } from './file.service';
 
 @Injectable({ providedIn: 'root' })
 export class GoogleDriveService {
-  readonly available = !!window.desktopAPI?.driveStatus;
+  readonly pickerAvailable = !isAndroid();
+  readonly available = !!driveApi()?.driveStatus;
   readonly visible = signal(false);
   readonly busy = signal(false);
   readonly connecting = signal(false);
@@ -24,18 +27,19 @@ export class GoogleDriveService {
     });
   }
   async refreshOffline() {
-    if (!window.desktopAPI?.driveCachedFiles) return;
+    const api = driveApi();
+    if (!api?.driveCachedFiles) return;
     const generation = ++this.offlineGeneration;
     try {
-      const copies = await window.desktopAPI.driveCachedFiles();
+      const copies = await api.driveCachedFiles();
       if (generation !== this.offlineGeneration) return;
       this.offlineFiles.set(copies.filter(file => !file.unavailable));
-      if (window.desktopAPI.driveFileMetadata && window.desktopAPI.driveStatus) {
-        const status = await window.desktopAPI.driveStatus().catch(() => null);
+      if (api.driveFileMetadata && api.driveStatus) {
+        const status = await api.driveStatus().catch(() => null);
         for (const file of copies) {
           if (!status?.connected || status.account?.email !== file.account) continue;
           try {
-            const remote = await window.desktopAPI.driveFileMetadata(file.id);
+            const remote = await api.driveFileMetadata(file.id);
             file.unavailable = !!(remote.trashed || remote.unavailable);
           } catch { /* Network errors never imply deletion. Keep the last known state. */ }
         }
@@ -48,8 +52,8 @@ export class GoogleDriveService {
   async openOffline(file: DriveCachedFile) {
     this.visible.set(true);
     await this.run(async () => {
-      const api = window.desktopAPI!;
-      const content = await api.readFile(file.path);
+      const api = driveApi()!;
+      const content = await readDriveCache(file.path);
       const link = await api.driveCachedLink(file.path);
       if (!link) throw new Error('No se encontró el vínculo de esta copia local de Drive.');
       this.fileService.validateExternalDocument(content);
@@ -87,7 +91,7 @@ export class GoogleDriveService {
     const pending = this.trashPending();
     if (!pending || !this.canTrash(pending.file) || pending.account !== this.status()?.account?.email) return;
     await this.run(async () => {
-      const result = await window.desktopAPI!.driveTrashFile(pending.file.id, pending.account);
+      const result = await driveApi()!.driveTrashFile(pending.file.id, pending.account);
       if (result.id !== pending.file.id || !result.trashed) throw new Error('No se pudo confirmar el traslado a la papelera.');
       ++this.offlineGeneration;
       this.files.update(files => files.filter(file => file.id !== pending.file.id));
@@ -112,7 +116,7 @@ export class GoogleDriveService {
     if (!this.available) return;
     await this.refreshOffline();
     await this.run(async () => {
-      this.status.set(await window.desktopAPI!.driveStatus());
+      this.status.set(await driveApi()!.driveStatus());
       if (this.status()?.connected) await this.fetchFiles();
     }, 'drive.loadingDocuments');
   }
@@ -121,7 +125,7 @@ export class GoogleDriveService {
     this.connecting.set(true);
     try {
       await this.run(async () => {
-        this.status.set(await window.desktopAPI!.driveConnect());
+        this.status.set(await driveApi()!.driveConnect());
         this.files.set([]);
         this.folders.set([{ id: 'root', name: 'drive.myDrive' }]);
         this.cursor.set(null);
@@ -131,11 +135,11 @@ export class GoogleDriveService {
       }, 'drive.waitingGoogle');
     } finally { this.connecting.set(false); }
   }
-  async cancel() { await window.desktopAPI?.driveCancel(); }
+  async cancel() { await driveApi()?.driveCancel(); }
   async disconnect() {
     await this.run(async () => {
-      const result = await window.desktopAPI!.driveDisconnect();
-      this.status.set(await window.desktopAPI!.driveStatus());
+      const result = await driveApi()!.driveDisconnect();
+      this.status.set(await driveApi()!.driveStatus());
       this.files.set([]);
       this.cursor.set(null);
       this.pending.set(null);
@@ -149,7 +153,7 @@ export class GoogleDriveService {
     await this.refreshOffline();
   }
   private async fetchFiles(more = false) {
-    const page = await window.desktopAPI!.driveListFiles(more ? this.cursor() || undefined : undefined, undefined, true);
+    const page = await driveApi()!.driveListFiles(more ? this.cursor() || undefined : undefined, undefined, true);
     this.files.set(more ? [...this.files(), ...page.files] : page.files);
     this.cursor.set(page.nextPageToken);
     this.listed.set(true);
@@ -158,7 +162,7 @@ export class GoogleDriveService {
     if (this.isFolder(file)) return;
     if (this.mode() === 'save') return;
     await this.run(async () => {
-      const result = await window.desktopAPI!.driveReadFile(file.id);
+      const result = await driveApi()!.driveReadFile(file.id);
       this.fileService.validateExternalDocument(result.content);
       if (this.fileService.store.isDirty()) this.pending.set(result);
       else await this.open(result);
@@ -189,9 +193,9 @@ export class GoogleDriveService {
     this.connecting.set(true);
     try {
       await this.run(async () => {
-        const file = await window.desktopAPI!.drivePickFile('document');
-        this.status.set(await window.desktopAPI!.driveStatus());
-        const result = await window.desktopAPI!.driveReadFile(file.id);
+        const file = await driveApi()!.drivePickFile('document');
+        this.status.set(await driveApi()!.driveStatus());
+        const result = await driveApi()!.driveReadFile(file.id);
         this.fileService.validateExternalDocument(result.content);
         if (this.fileService.store.isDirty()) this.pending.set(result);
         else await this.open(result);
@@ -203,8 +207,8 @@ export class GoogleDriveService {
     this.connecting.set(true);
     try {
       await this.run(async () => {
-        const folder = await window.desktopAPI!.drivePickFile('folder');
-        this.status.set(await window.desktopAPI!.driveStatus());
+        const folder = await driveApi()!.drivePickFile('folder');
+        this.status.set(await driveApi()!.driveStatus());
         this.folders.set([folder]);
       }, 'drive.waitingPicker');
     } finally { this.connecting.set(false); }
@@ -229,7 +233,7 @@ export class GoogleDriveService {
       if (!link) return;
       // Keep an independent native local backup before replacing the working copy.
       if (!await this.fileService.saveLibriaFile(true)) return;
-      await this.open(await window.desktopAPI!.driveReadFile(link.id, true));
+      await this.open(await driveApi()!.driveReadFile(link.id, true));
     });
   }
   private async run(action: () => Promise<void>, operation = 'drive.working') {

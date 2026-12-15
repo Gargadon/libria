@@ -29,10 +29,30 @@ describe('App', () => {
     }).compileComponents();
   });
 
-  it.each(['desktop', 'browser'])('opens the manual from Help in %s', async platform => {
+  it('places the caret in the first body paragraph when creating a blank project', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('.welcome__btn--primary')!.click();
+    await fixture.whenStable();
+
+    const paragraph = host.querySelector<HTMLElement>('.ed__doc .bk-p[contenteditable="true"]');
+    expect(paragraph).not.toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(paragraph));
+    expect(window.getSelection()?.isCollapsed).toBe(true);
+  });
+
+  it.each(['desktop', 'browser', 'android'])('opens the manual from Help in %s', async platform => {
     const openExternal = vi.fn().mockResolvedValue(undefined);
     const openTab = vi.spyOn(window, 'open').mockReturnValue(null);
     if (platform === 'desktop') window.desktopAPI = { openExternal, setSpellCheckerLanguage: vi.fn().mockResolvedValue(undefined) } as unknown as DesktopAPI;
+
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    if (platform === 'android') {
+      vi.stubGlobal('isTauri', true);
+      vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'android' });
+      vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+    }
 
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
@@ -45,7 +65,10 @@ describe('App', () => {
 
     const url = 'https://www.getlibria.org/docs/';
     if (platform === 'desktop') expect(openExternal).toHaveBeenCalledWith(url);
-    else expect(openTab).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer');
+    else if (platform === 'android') {
+      expect(invoke).toHaveBeenCalledWith('plugin:opener|open_url', { url, with: undefined }, undefined);
+      expect(openTab).not.toHaveBeenCalled();
+    } else expect(openTab).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer');
   });
 
   it.each([
@@ -308,7 +331,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const store = fixture.componentInstance.store;
     store.createNewProject();
-    if (store.ui.previewOpen()) store.togglePreview();
+    if (store.previewVisible()) store.togglePreview();
     await fixture.whenStable();
     const chapterId = store.activeChapterId();
     const toggle = fixture.nativeElement.querySelector('.ed__review-toggle') as HTMLButtonElement;

@@ -1,3 +1,5 @@
+import { driveApi } from '../../drive-api';
+import { androidDocument, isAndroid } from '../../android';
 import { Injectable, computed, inject, signal, DestroyRef } from '@angular/core';
 import { BookStore } from '../store/book.store';
 import { AssetService } from './asset.service';
@@ -41,7 +43,7 @@ export class FileService {
       if (!link) return null;
       const cached = this.driveCache;
       if (!updatedLink && cached?.epoch === epoch && cached.content === content) return cached.path;
-      const path = await window.desktopAPI!.driveCacheFile(link, content);
+      const path = await driveApi()!.driveCacheFile(link, content);
       if (epoch !== this.epoch) return null;
       this.currentPath = path;
       this.driveCache = { epoch, path, content };
@@ -58,11 +60,11 @@ export class FileService {
     const epoch = this.epoch, previous = this.documentContent();
     const task = this.driveWrites.catch(() => {}).then(async () => {
       if (epoch !== this.epoch || this.documentContent() !== previous) throw new Error('El documento abierto cambió. Vuelve a abrir el archivo de Drive.');
-      const path = await window.desktopAPI!.driveCacheFile(document, document.content);
+      const path = await driveApi()!.driveCacheFile(document, document.content);
       if (epoch !== this.epoch || this.documentContent() !== previous) {
         const currentLink = this.driveLink();
         if (epoch === this.epoch && currentLink?.id === document.id && currentLink.account === document.account) {
-          await window.desktopAPI!.driveCacheFile(currentLink, this.documentContent());
+          await driveApi()!.driveCacheFile(currentLink, this.documentContent());
         }
         throw new Error('El documento abierto cambió. Vuelve a abrir el archivo de Drive.');
       }
@@ -70,7 +72,7 @@ export class FileService {
       const link = { ...document, baseline: document.baseline || this.documentContent() };
       delete (link as Partial<DriveDocument>).content;
       const openedEpoch = this.epoch;
-      await window.desktopAPI!.driveCacheFile(link, this.documentContent());
+      await driveApi()!.driveCacheFile(link, this.documentContent());
       if (openedEpoch !== this.epoch) return;
       this.currentPath = path;
       this.driveLink.set(link);
@@ -87,8 +89,8 @@ export class FileService {
     this.syncing = true;
     try {
       const epoch = this.epoch, content = this.documentContent();
-      const link = await window.desktopAPI!.driveCreateFile(name, content, folderId);
-      const path = await window.desktopAPI!.driveCacheFile({ ...link, baseline: content }, content);
+      const link = await driveApi()!.driveCreateFile(name, content, folderId);
+      const path = await driveApi()!.driveCacheFile({ ...link, baseline: content }, content);
       if (epoch !== this.epoch) return;
       this.currentPath = path;
       this.driveLink.set({ ...link, baseline: content });
@@ -100,7 +102,7 @@ export class FileService {
   }
   async syncDrive(): Promise<void> {
     let link = this.driveLink();
-    const api = window.desktopAPI;
+    const api = driveApi();
     if (!link || !api) return;
     if (this.syncing) { this.syncRequested = true; return; }
     this.syncing = true;
@@ -172,7 +174,7 @@ export class FileService {
   }
 
   private async writeDriveChanges(link: DriveLink, version: string, content: string, epoch: number): Promise<void> {
-    const result = await window.desktopAPI!.driveWriteFile(link.id, version, content, link.account);
+    const result = await driveApi()!.driveWriteFile(link.id, version, content, link.account);
     if (epoch !== this.epoch) return;
     if (result.conflict) { this.conflictVersion.set(null); this.syncState.set('conflict'); return; }
     if (!result.version) throw new Error('Drive no confirmó la versión guardada. Vuelve a sincronizar.');
@@ -202,7 +204,7 @@ export class FileService {
   }
 
   get canSilentSave(): boolean {
-    if (this.isDesktop) return !!this.currentPath;
+    if (isAndroid() || this.isDesktop) return !!this.currentPath;
     return !!(window as any).__libriaFileHandle;
   }
 
@@ -266,20 +268,33 @@ export class FileService {
     let saved = false;
 
     try {
+      if (!saveAs && this.driveLink()) {
+        const path = await this.cacheDriveCopy(json, epoch);
+        if (!path || epoch !== this.epoch) return false;
+        this.recentProjects.add(path, this.store.book()?.title || this.defaultName(), 'drive');
+        if (this.documentContent() === json) this.store.markAsSaved();
+        if (this.syncState() !== 'conflict') {
+          this.syncState.set(json === this.driveLink()?.baseline ? 'saved' : 'pending');
+          if (syncAfterSave) void this.syncDrive();
+        }
+        saved = true;
+        return true;
+      }
+      if (isAndroid()) {
+        const result = await androidDocument({
+          op: 'save', name: this.defaultName(), text: json,
+          path: saveAs ? undefined : this.currentPath ?? undefined,
+        });
+        if (result.cancelled || epoch !== this.epoch) return false;
+        if (saveAs && this.driveLink()) this.detachDrive();
+        this.currentPath = result.writable ? result.path ?? null : null;
+        if (result.path) this.recentProjects.add(result.path, this.store.book()?.title || this.defaultName());
+        if (this.documentContent() === json) this.store.markAsSaved();
+        saved = true;
+        return true;
+      }
       if (this.isDesktop) {
         const api = window.desktopAPI!;
-        if (!saveAs && this.driveLink()) {
-          const path = await this.cacheDriveCopy(json, epoch);
-          if (!path || epoch !== this.epoch) return false;
-          this.recentProjects.add(path, this.store.book()?.title || this.defaultName(), 'drive');
-          if (this.documentContent() === json) this.store.markAsSaved();
-          if (this.syncState() !== 'conflict') {
-            this.syncState.set(json === this.driveLink()?.baseline ? 'saved' : 'pending');
-            if (syncAfterSave) void this.syncDrive();
-          }
-          saved = true;
-          return true;
-        }
         let path = this.currentPath;
         if (saveAs || !path) {
           path = await api.saveDialog(this.defaultName());
@@ -306,7 +321,7 @@ export class FileService {
               suggestedName: defaultName,
               types: [{
                 description: 'Documento Libria',
-                accept: { 'application/json': ['.libria'] }
+                accept: { 'application/json': ['.libria', '.json'] }
               }]
             });
           }
@@ -330,6 +345,7 @@ export class FileService {
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         console.error(err);
+        if (isAndroid() && !saveAs && epoch === this.epoch) this.currentPath = null;
         await this.showError('No se pudo guardar el documento', (err as Error).message);
       }
     } finally {
@@ -387,10 +403,31 @@ export class FileService {
     }
   }
 
+  private async openAndroid(path?: string) {
+    const epoch = this.epoch;
+    try {
+      const result = await androidDocument({ op: 'open', path });
+      if (result.cancelled || epoch !== this.epoch) return;
+      this.openExternalDocument(result.text ?? '');
+      this.currentPath = result.writable ? result.path ?? null : null;
+      if (result.path) this.recentProjects.add(result.path, this.store.book()?.title || this.defaultName());
+    } catch (err) {
+      await this.showError('No se pudo abrir el documento', (err as Error).message);
+    }
+  }
+
+  private requireProjectExtension(name: string): void {
+    if (!/\.(libria|json)$/i.test(name)) {
+      throw new Error('Solo se pueden abrir proyectos con extensión .libria o .json.');
+    }
+  }
+
   async openLibriaFileByPath(path: string) {
+    if (isAndroid()) return this.openAndroid(path);
     if (!this.isDesktop) return;
     try {
       const api = window.desktopAPI!;
+      this.requireProjectExtension(path);
       const text = await api.readFile(path);
       this.store.loadDocument(JSON.parse(text), this.assetService);
       this.detachDrive();
@@ -411,6 +448,7 @@ export class FileService {
   }
 
   async openLibriaFile() {
+    if (isAndroid()) return this.openAndroid();
     if (this.isDesktop) {
       try {
         const api = window.desktopAPI!;
@@ -429,10 +467,11 @@ export class FileService {
         const [handle] = await (window as any).showOpenFilePicker({
           types: [{
             description: 'Documento Libria',
-            accept: { 'application/json': ['.libria'] }
+            accept: { 'application/json': ['.libria', '.json'] }
           }]
         });
         const file = await handle.getFile();
+        this.requireProjectExtension(file.name);
         const text = await file.text();
         this.store.loadDocument(JSON.parse(text), this.assetService);
         (window as any).__libriaFileHandle = handle;
@@ -440,7 +479,9 @@ export class FileService {
           this.recentProjects.add(handle.name, this.store.book()?.title || handle.name);
         }
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') console.error(err);
+        if ((err as Error).name !== 'AbortError') {
+          await this.showError('No se pudo abrir el documento', (err as Error).message);
+        }
       }
     } else {
       const input = document.createElement('input');
@@ -450,6 +491,7 @@ export class FileService {
         try {
           const file = e.target.files[0];
           if (!file) return;
+          this.requireProjectExtension(file.name);
           const text = await file.text();
           this.store.loadDocument(JSON.parse(text), this.assetService);
           this.recentProjects.add(file.name, this.store.book()?.title || file.name);

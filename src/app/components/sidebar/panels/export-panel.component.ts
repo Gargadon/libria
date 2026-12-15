@@ -1,3 +1,4 @@
+import { isAndroid } from '../../../../android';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { BookStore } from '../../../store/book.store';
 import { AssetService } from '../../../services/asset.service';
@@ -15,6 +16,7 @@ import { ExportService } from '../../../services/export.service';
   templateUrl: './export-panel.component.html',
 })
 export class SidebarExportPanelComponent {
+  readonly android = isAndroid();
   readonly store = inject(BookStore);
 
   selectAllChapters() {

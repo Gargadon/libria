@@ -578,6 +578,8 @@
   "dictation.language": "Il servizio non supporta la lingua di questo libro.",
   "dictation.failed": "Impossibile avviare o continuare la dettatura. Riprova.",
   "dictation.startHintLocal": "Avvia dettatura locale, senza Internet.",
+  "dictation.downloading": "Download del modello di dettatura… {{progress}}%",
+  "dictation.download": "Impossibile scaricare o verificare il modello. Controlla la connessione e lo spazio disponibile.",
   "dictation.loading": "Caricamento del modello di dettatura…",
   "dictation.platform": "La dettatura locale non è disponibile su questa piattaforma.",
   "dictation.busy": "La dettatura precedente sta terminando. Riprova tra qualche secondo.",
