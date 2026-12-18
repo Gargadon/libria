@@ -4,3 +4,10 @@
 /tauri.build.gradle.kts
 /proguard-tauri.pro
 /tauri.properties
+
+# Android Studio signed builds and baseline profiles
+/universal/
+/debug/
+/release/
+/universalDebug/
+/universalRelease/

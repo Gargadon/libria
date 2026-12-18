@@ -18,3 +18,14 @@ keystore.properties
 
 /.tauri
 /tauri.settings.gradle
+
+# Kotlin compiler cache and exported Android build artifacts
+.kotlin/
+*.aar
+*.ap_
+*.dex
+*.class
+*.apk.mapping
+output-metadata.json
+mapping.txt
+native-debug-symbols.zip
