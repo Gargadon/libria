@@ -1,6 +1,6 @@
 {
   "name": "libria",
-  "version": "3.0.0-alpha.1",
+  "version": "3.0.0-alpha.2",
   "edition": "Calvino",
   "description": "Aplicación para la creación y maquetación de libros",
   "author": {

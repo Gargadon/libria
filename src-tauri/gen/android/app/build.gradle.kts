@@ -5,9 +5,11 @@ plugins {
     id("rust")
 }
 
-val packageManifest = groovy.json.JsonSlurper().parse(rootProject.file("../../../package.json")) as Map<*, *>
+val packageManifest = groovy.json.JsonSlurper().parseText(providers.fileContents(rootProject.layout.projectDirectory.file("../../../package.json")).asText.get()) as Map<*, *>
 val libriaVersion = packageManifest["version"] as String
-val (major, minor, patch) = libriaVersion.substringBefore('-').substringBefore('+').split('.').map(String::toInt)
+// Increment bundle.android.versionCode for each Play release, independently of versionName.
+val androidConfig = groovy.json.JsonSlurper().parseText(providers.fileContents(rootProject.layout.projectDirectory.file("../../tauri.android.conf.json")).asText.get()) as Map<*, *>
+val androidBundle = (androidConfig["bundle"] as Map<*, *>)["android"] as Map<*, *>
 
 val admobAppId = providers.gradleProperty("libriaAdmobAppId").orElse("").get()
 val admobBannerId = providers.gradleProperty("libriaAdmobBannerId").orElse("").get()
@@ -40,7 +42,7 @@ android {
         applicationId = "com.bi.libria"
         minSdk = 26
         targetSdk = 37
-        versionCode = major * 1_000_000 + minor * 1_000 + patch
+        versionCode = androidBundle["versionCode"] as Int
         versionName = libriaVersion
     }
     buildTypes {

@@ -10,6 +10,6 @@
   "bundle": {
     "resources": [],
     "fileAssociations": [],
-    "android": { "minSdkVersion": 26 }
+    "android": { "minSdkVersion": 26, "versionCode": 3000001 }
   }
 }

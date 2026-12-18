@@ -10,7 +10,6 @@ import { createId } from '../utils/ids';
 })
 export class ImportService {
   private readonly store = inject(BookStore);
-  private _mammoth?: typeof import('mammoth');
 
   private readonly assets = inject(AssetService);
   private readonly files = inject(FileService);
@@ -38,8 +37,8 @@ export class ImportService {
   async importDocx(file: File) {
     const session = this.store.documentSession();
     this.warnings.set([]);
-    if (!this._mammoth) this._mammoth = await import('mammoth/mammoth.browser');
-    const result = await this._mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
+    const { default: mammoth } = await import('mammoth/mammoth.browser');
+    const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
       externalFileAccess: false,
       styleMap: ["u => u", "strike => s"],
     });
