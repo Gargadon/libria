@@ -12,6 +12,14 @@ import { EditorPositionService } from '../../services/editor-position.service';
 import { HyphenService } from '../../services/hyphen.service';
 import { TranslateModule } from '@ngx-translate/core';
 
+/** Scale that fits a device in the stage, leaving room for the page selector. */
+export function deviceScale(stageWidth: number, stageHeight: number, width: number, height: number): number {
+  const byWidth = (stageWidth - 32) / width;
+  // Short windows scroll instead of shrinking the text below its natural size.
+  const byHeight = Math.max(1, (stageHeight - 96) / height);
+  return Math.max(.5, Math.floor(Math.min(byWidth, byHeight, 2) * 100) / 100);
+}
+
 @Component({
   selector: 'app-preview',
   standalone: true,
@@ -150,7 +158,8 @@ import { TranslateModule } from '@ngx-translate/core';
              [style.height.px]="mode() === 'print' ? toPixels(pageSize().h) * printZoom() : null"
              [style.overflow]="mode() === 'print' ? 'hidden' : null">
           
-          <div [class]="mode() + '__bezel'" *ngIf="mode() !== 'print'">
+          <div #deviceBezel [class]="mode() + '__bezel'" *ngIf="mode() !== 'print'"
+            [style.zoom]="deviceZoom()">
             <div [class]="mode() + '__screen'">
               @if (mode() === 'kindle') {
                 <div class="kindle__statusbar">
@@ -406,6 +415,10 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
   @ViewChild('pvStage', { static: false }) pvStageEl?: ElementRef<HTMLElement>;
   @ViewChild('printIframe', { static: false }) printIframeEl?: ElementRef<HTMLIFrameElement>;
 
+  @ViewChild('deviceBezel') deviceBezelEl?: ElementRef<HTMLElement>;
+  /** CSS zoom lays text out at its final size; a scale transform would enlarge it as a blurry bitmap. */
+  readonly deviceZoom = signal(1);
+
   private resizeObserver?: ResizeObserver;
   private measureTimeout?: any;
   private printHtmlTimeout?: any;
@@ -566,6 +579,8 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
       untracked(() => {
         if (m === 'print') {
           setTimeout(() => this.autoZoom(), 50);
+        } else {
+          afterNextRender(() => this.fitDevice(), { injector: this.injector });
         }
       });
     });
@@ -637,6 +652,7 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit() {
     this.resizeObserver = new ResizeObserver(() => {
+      this.fitDevice();
       this.scheduleMeasure();
     });
 
@@ -707,6 +723,22 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
     this.printZoom.set(Math.floor(zoom * 100) / 100);
   }
 
+  /** Enlarge the device to use the space available in the preview pane. */
+  private fitDevice() {
+    const stage = this.pvStageEl?.nativeElement;
+    const bezel = this.deviceBezelEl?.nativeElement;
+    if (this.deviceDestroyed || this.mode() === 'print' || !stage || !bezel) return;
+    // Browsers disagree on whether offset sizes include zoom; the declared width gives the natural size.
+    const style = getComputedStyle(bezel);
+    const width = parseFloat(style.getPropertyValue(this.mode() === 'kindle' ? '--kw' : '--iw'));
+    const height = bezel.offsetHeight * width / bezel.offsetWidth;
+    if (!(width > 0) || !(height > 0) || !stage.clientWidth || !stage.clientHeight) return;
+    const zoom = deviceScale(stage.clientWidth, stage.clientHeight, width, height);
+    if (zoom === this.deviceZoom()) return;
+    this.deviceZoom.set(zoom);
+    this.scheduleMeasure();
+  }
+
   scheduleMeasure() {
     clearTimeout(this.measureTimeout);
     this.measureTimeout = setTimeout(() => this.measureDOM(), 150);
@@ -719,7 +751,7 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
     if (!flow || flow.clientWidth <= 0 || flow.clientHeight <= 0) return;
     const viewport = `${flow.clientWidth}:${flow.clientHeight}`;
     const signature = JSON.stringify([this.mode(), viewport, this.layoutTweaks(), this.store.book()?.headingImage,
-      this.store.bookFontFamily(), this.store.titleFontFamily(), this.deviceFontSizeOffset()]);
+      this.store.bookFontFamily(), this.store.titleFontFamily(), this.deviceFontSizeOffset(), this.deviceZoom()]);
     if (signature !== this.deviceSignature || this.deviceAssets !== this.assetService.assets()) {
       this.deviceSignature = signature;
       this.deviceAssets = this.assetService.assets();
@@ -769,16 +801,21 @@ export class PreviewComponent implements AfterViewInit, OnDestroy {
     if (!visible || `${visible.clientWidth}:${visible.clientHeight}` !== this.deviceViewport) {
       this.scheduleMeasure(); return;
     }
-    const width = flow.clientWidth + (parseFloat(getComputedStyle(flow).columnGap) || 0);
+    const bounds = flow.getBoundingClientRect();
+    // Depending on the browser, client rectangles may include the zoom that layout widths omit.
+    const zoom = this.deviceZoom();
+    const scale = Math.abs(bounds.width / flow.clientWidth - zoom) < Math.abs(bounds.width / flow.clientWidth - 1) ? zoom : 1;
+    const gap = parseFloat(getComputedStyle(flow).columnGap) || 0;
+    // clientWidth is rounded, and that error would add up over a long chapter.
+    const width = (bounds.width / scale || flow.clientWidth) + gap;
     if (width <= 0) return;
-    const left = flow.getBoundingClientRect().left;
     const blocks: Record<number, number> = {};
     // Read all geometry before publishing any signal that could change layout.
     for (const block of flow.querySelectorAll<HTMLElement>('[data-preview-block]')) {
       const rect = block.getClientRects()[0];
-      if (rect) blocks[Number(block.dataset['previewBlock'])] = Math.max(0, Math.floor((rect.left - left + .5) / width));
+      if (rect) blocks[Number(block.dataset['previewBlock'])] = Math.max(0, Math.floor(((rect.left - bounds.left) / scale + .5) / width));
     }
-    const pages = Math.max(1, Math.ceil((flow.scrollWidth + (parseFloat(getComputedStyle(flow).columnGap) || 0)) / width));
+    const pages = Math.max(1, Math.ceil((flow.scrollWidth + gap) / width - .1));
     this.deviceCache.set(chapter.id, { chapter, pages, blocks });
     const position = this.editorPosition.position();
     if (this.followDeviceEditor && chapter.id === this.deviceChapterId() && position?.chapterId === chapter.id) {

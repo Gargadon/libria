@@ -698,6 +698,46 @@ app-welcome {
   font-style: italic
 }
 
+.sb__shortcuts {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.sb__shortcut {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+
+.sb__shortcut:hover {
+  background: var(--paper-3);
+  border-color: var(--ink-mute);
+}
+
+.sb__shortcut:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.sb__shortcut .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--ink-soft);
+}
+
 .sb__stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -3241,10 +3281,11 @@ app-welcome {
 .kindle {
   --kw: 360px;
   --kh: 500px;
-  width: var(--kw);
+  width: fit-content;
 }
 
 .kindle__bezel {
+  width: var(--kw);
   background: linear-gradient(180deg, #2c2723, #181513);
   border-radius: 18px 18px 22px 22px;
   padding: 14px 14px 6px;
@@ -3389,10 +3430,11 @@ app-welcome {
 .iphone {
   --iw: 280px;
   --ih: 580px;
-  width: var(--iw);
+  width: fit-content;
 }
 
 .iphone__bezel {
+  width: var(--iw);
   background: #111;
   border-radius: 36px;
   padding: 12px;
@@ -3997,11 +4039,11 @@ app-welcome {
 }
 
 .pv__nav-btn--left {
-  left: 24px;
+  left: 8px;
 }
 
 .pv__nav-btn--right {
-  right: 24px;
+  right: 8px;
 }
 
 .pv__page-jump {

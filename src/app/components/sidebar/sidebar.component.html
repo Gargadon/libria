@@ -18,10 +18,16 @@
           {{ store.book()?.authors?.[0] ?? ('sidebar.noAuthor' | translate) }}
         </div>
 
-        <button class="sb__btn-link" (click)="store.setNav('outline')">
-          {{ 'planning.outline' | translate }}
-        </button>
-        <button class="sb__btn-link" (click)="store.setNav('notebook')">{{ 'nb.book' | translate }}</button>
+        <div class="sb__shortcuts">
+          <button type="button" class="sb__shortcut" (click)="store.setNav('outline')">
+            <span class="material-symbols-outlined" aria-hidden="true">view_kanban</span>
+            {{ 'planning.outline' | translate }}
+          </button>
+          <button type="button" class="sb__shortcut" (click)="store.setNav('notebook')">
+            <span class="material-symbols-outlined" aria-hidden="true">auto_stories</span>
+            {{ 'nb.book' | translate }}
+          </button>
+        </div>
         <div class="sb__stats">
           <div class="sb__stat">
             <div class="sb__statN">{{ store.totalWords().toLocaleString(currentLang()) }}</div>

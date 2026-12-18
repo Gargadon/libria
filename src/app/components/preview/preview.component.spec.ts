@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PreviewComponent } from './preview.component';
+import { PreviewComponent, deviceScale } from './preview.component';
 import { BookStore } from '../../store/book.store';
 import { EditorPositionService } from '../../services/editor-position.service';
 import type { Chapter } from '../../models/book.models';
@@ -113,4 +113,17 @@ describe('isolated device preview pagination', () => {
     await waitFor(() => !component.devicePaginationPending());
   });
 
+});
+
+describe('device preview size', () => {
+  it('fills the limiting dimension of the pane', () => {
+    expect(deviceScale(460, 2000, 360, 550)).toBe(1.18);
+    expect(deviceScale(1000, 896, 280, 604)).toBe(1.32);
+  });
+
+  it('keeps the natural size in short windows, shrinks in narrow ones and caps the zoom', () => {
+    expect(deviceScale(1000, 300, 280, 604)).toBe(1);
+    expect(deviceScale(320, 900, 360, 550)).toBe(.8);
+    expect(deviceScale(3000, 3000, 280, 604)).toBe(2);
+  });
 });

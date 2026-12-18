@@ -134,7 +134,7 @@
   }
   .exit-modal__actions, .modal__foot { flex-wrap: wrap; }
   .scp { max-width: calc(100vw - 24px); right: 12px; bottom: 68px; }
-  .sb :is(.sb__btn-link, .sb__btn-primary, .sbi), app-notebook button,
+  .sb :is(.sb__btn-link, .sb__btn-primary, .sb__shortcut, .sbi), app-notebook button,
   .exit-modal__btn, .modal__close, .modal__foot button {
     min-height: 44px;
   }
