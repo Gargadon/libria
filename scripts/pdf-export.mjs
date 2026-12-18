@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -43,6 +43,30 @@ export function findGhostscript(runtime, env = process.env, platform = process.p
   return found;
 }
 
+// PDF strings are written in hex (UTF-16BE) so titles never need PostScript escaping.
+function pdfString(value) {
+  return `<FEFF${Buffer.from(String(value), 'utf16le').swap16().toString('hex')}>`;
+}
+
+/** PostScript prologue with the metadata and output intent required by PDF/X-3. */
+export function pdfxDefinition({ title, author }, profile) {
+  // Embedding the profile in chunks avoids file access from Ghostscript's sandbox.
+  const chunks = [];
+  for (let offset = 0; offset < profile.length; offset += 16_000) {
+    chunks.push(`[ {libria_icc} <${profile.subarray(offset, offset + 16_000).toString('hex')}> /PUT pdfmark`);
+  }
+  return `%!
+[ /GTS_PDFXVersion (PDF/X-3:2002) /Trapped /False /Title ${pdfString(title || 'Libria')}${author ? ` /Author ${pdfString(author)}` : ''} /DOCINFO pdfmark
+[ /_objdef {libria_icc} /type /stream /OBJ pdfmark
+[ {libria_icc} << /N 4 >> /PUT pdfmark
+${chunks.join('\n')}
+[ {libria_icc} /CLOSE pdfmark
+[ /_objdef {libria_intent} /type /dict /OBJ pdfmark
+[ {libria_intent} << /Type /OutputIntent /S /GTS_PDFX /OutputCondition (Artifex CMYK SWOP Profile) /OutputConditionIdentifier (Custom) /Info (Artifex CMYK SWOP Profile) /DestOutputProfile {libria_icc} >> /PUT pdfmark
+[ {Catalog} << /OutputIntents [ {libria_intent} ] >> /PUT pdfmark
+`;
+}
+
 export async function exportPdf(input, output, options, runtime, dependencies = {}) {
   const width = Number(options?.pageSize?.width);
   const height = Number(options?.pageSize?.height);
@@ -60,13 +84,19 @@ export async function exportPdf(input, output, options, runtime, dependencies = 
   }
   if (gs) {
     const converted = output + '.pdfx';
+    const definition = output + '.pdfx.ps';
+    writeFileSync(definition, pdfxDefinition(options, readFileSync(new URL('pdfx-cmyk.icc', import.meta.url))));
     const result = (dependencies.spawnSync || spawnSync)(gs, [
       '-dPDFX', '-dNOPAUSE', '-dBATCH', '-sDEVICE=pdfwrite', `-sOutputFile=${converted}`,
-      '-dCompatibilityLevel=1.7', '-sColorConversionStrategy=CMYK', '-sColorConversionStrategyForImages=CMYK',
-      '-dProcessColorModel=/DeviceCMYK', '-dUseCIEColor', '-dRenderIntent=3', output,
+      '-sColorConversionStrategy=CMYK', '-dProcessColorModel=/DeviceCMYK', '-dRenderIntent=3',
+      // Interactive links are not allowed inside a PDF/X page.
+      '-dPreserveAnnots=false', definition, output,
     ], { timeout: 60000, windowsHide: true, stdio: 'pipe' });
     // Never silently return a normal PDF when PDF/X was requested.
     if (result.error || result.status !== 0 || !existsSync(converted)) throw new PdfExportError(5, 'Ghostscript no pudo convertir el PDF/X.');
+    // Ghostscript can exit successfully after falling back to a normal PDF.
+    const bytes = readFileSync(converted);
+    if (!bytes.includes('/GTS_PDFXVersion') || !bytes.includes('/OutputIntents')) throw new PdfExportError(5, 'Ghostscript no pudo convertir el PDF/X.');
     renameSync(converted, output);
   }
 }

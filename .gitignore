@@ -55,7 +55,7 @@ Thumbs.db
 
 # Ghostscript binaries (downloaded per-platform)
 /build/bin/linux/gs
-/build/bin/mac/gs
+/build/bin/mac/
 /build/bin/win/gswin64c.exe
 /build/bin/win/
 /build/bin/**/*.tar.gz

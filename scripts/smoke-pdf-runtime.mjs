@@ -16,6 +16,7 @@ if (path.isAbsolute(executable) || !relativeBrowser.startsWith(`browsers${path.s
 accessSync(browser, constants.X_OK);
 const env = { ...process.env };
 delete env.LIBRIA_PDF_BROWSER;
+delete env.LIBRIA_GHOSTSCRIPT;
 
 const scratch = path.join(root, 'tmp');
 mkdirSync(scratch, { recursive: true });
@@ -64,6 +65,22 @@ try {
   if (!fontNames.some(name => /DM\s*Serif\s*Display/i.test(name))) {
     throw new Error(`La fuente local no se ha incorporado al PDF: ${fontNames.join(', ')}`);
   }
+  // Windows and macOS must not fall back to a system Ghostscript; Linux uses the system package.
+  if (process.platform !== 'linux') {
+    accessSync(path.join(runtime, 'gs', process.platform === 'win32' ? 'bin/gswin64c.exe' : 'gs'), constants.X_OK);
+  }
+  const pdfx = path.join(directory, 'book-pdfx.pdf');
+  writeFileSync(options, JSON.stringify({ pageSize: { width: 5, height: 8 }, title: 'Libria', author: 'Autora de prueba', pdfx: true }));
+  const conversion = spawnSync(path.join(runtime, process.platform === 'win32' ? 'node.exe' : 'node'), [
+    path.join(runtime, 'pdf/pdf-export.mjs'), input, pdfx, options, runtime,
+  ], { env, stdio: 'inherit', windowsHide: true, timeout: 180_000 });
+  if (conversion.error) throw conversion.error;
+  if (conversion.status !== 0) throw new Error('El runtime empaquetado no pudo generar un PDF/X');
+  const converted = await PDFDocument.load(readFileSync(pdfx), { updateMetadata: false });
+  if (converted.getPageCount() !== 2) throw new Error('La conversión PDF/X no conserva las páginas');
+  if (converted.getTitle() !== document.getTitle() || converted.getAuthor() !== document.getAuthor()) throw new Error('La conversión PDF/X no conserva el título y el autor');
+  if (!converted.catalog.has(PDFName.of('OutputIntents'))) throw new Error('El PDF/X no incluye el perfil de salida');
+  console.log('PDF/X-3 generado con el runtime empaquetado');
   console.log(`PDF generado con el runtime empaquetado (${process.platform}-${process.arch})`);
 } finally {
   if (path.dirname(directory) !== scratch) throw new Error('Directorio de prueba inválido');

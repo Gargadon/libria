@@ -38,7 +38,7 @@
     "vosk:prepare": "node scripts/prepare-vosk.mjs",
     "vosk:verify": "node scripts/smoke-vosk-runtime.mjs",
     "tauri:prepare": "node scripts/prepare-tauri.mjs",
-    "test:desktop": "node --test scripts/prepare-vosk.test.mjs scripts/pdf-export.test.mjs scripts/credential-blob.test.cjs scripts/sync-version.test.mjs scripts/runtime-prebuilds.test.mjs scripts/download-file.test.mjs scripts/stage-installers.test.mjs scripts/build-macos-dmg.test.mjs scripts/pdf-browser-files.test.mjs",
+    "test:desktop": "node --test scripts/prepare-vosk.test.mjs scripts/pdf-export.test.mjs scripts/credential-blob.test.cjs scripts/sync-version.test.mjs scripts/runtime-prebuilds.test.mjs scripts/download-file.test.mjs scripts/stage-installers.test.mjs scripts/build-macos-dmg.test.mjs scripts/pdf-browser-files.test.mjs scripts/build-ghostscript-macos.test.mjs",
     "test:drive": "bun run version:sync && cargo test --manifest-path src-tauri/Cargo.toml drive::tests",
     "test:native": "bun run version:sync && cargo test --manifest-path src-tauri/Cargo.toml"
   },

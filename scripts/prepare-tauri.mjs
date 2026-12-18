@@ -35,6 +35,7 @@ cpSync(path.join(runtimeSource, 'node_modules'), runtimeModules, {
 });
 copyFileSync(path.join(runtimeSource, 'package.json'), path.join(pdf, 'package.json'));
 copyFileSync(path.join(root, 'scripts/pdf-export.mjs'), path.join(pdf, 'pdf-export.mjs'));
+copyFileSync(path.join(root, 'scripts/pdfx-cmyk.icc'), path.join(pdf, 'pdfx-cmyk.icc'));
 copyFileSync(process.execPath, path.join(destination, process.platform === 'win32' ? 'node.exe' : 'node'));
 if (process.platform !== 'win32') chmodSync(path.join(destination, 'node'), 0o755);
 mkdirSync(path.join(destination, 'assets'), { recursive: true });
@@ -47,7 +48,10 @@ writeFileSync(path.join(destination, 'licenses/Node-LICENSE.txt'), await nodeLic
 
 const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
 const gs = path.join(root, 'build/bin', platform);
-if (platform === 'win' && existsSync(gs)) cpSync(gs, path.join(destination, 'gs'), { recursive: true });
+const bundledGs = path.join(destination, 'gs');
+rmSync(bundledGs, { recursive: true, force: true });
+// Linux uses the system package; its binary is not portable between distributions.
+if (platform !== 'linux' && existsSync(gs)) cpSync(gs, bundledGs, { recursive: true });
 
 // A bundled browser keeps PDF export available offline, independently of system browsers.
 // For local development only, --system-browser skips this download and uses Edge/Chrome.

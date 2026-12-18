@@ -22,11 +22,14 @@ request by opening an issue at:
 
 Relationship to Libria's License
 --------------------------------
-Libria itself is distributed under the MIT license (see LICENSE).
+Libria itself is distributed under the GNU Affero General Public License,
+version 3 only (AGPL-3.0-only), the same license version as Ghostscript.
 Ghostscript is used as a separate process (spawned via child_process),
-not linked or combined into Libria's code. This constitutes "mere
-aggregation" as defined in AGPL-3.0 §5. The AGPL does not impose any
-additional restrictions on the MIT-licensed Libria source code.
+not linked into Libria's code.
+
+Libria also includes the Ghostscript file iccprofiles/default_cmyk.icc
+(Artifex CMYK SWOP Profile, copyright Artifex Software 2011) as
+pdfx-cmyk.icc. It is embedded in exported PDF/X files as the output profile.
 
 Copyright
 ---------
