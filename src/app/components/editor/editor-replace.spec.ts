@@ -38,6 +38,8 @@ describe('reemplazar texto escribiendo', () => {
     });
     store = TestBed.inject(BookStore);
     store.createNewProject();
+    // These tests set focus explicitly. Cancel the deferred new-project cursor request.
+    store.clearFocusBlock();
     chapterId = store.activeChapterId();
     store.updateChapterBlock(chapterId, 1, 'Hola mundo cruel');
     fixture = TestBed.createComponent(EditorComponent);
